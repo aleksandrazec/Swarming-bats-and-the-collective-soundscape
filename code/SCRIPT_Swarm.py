@@ -8,6 +8,7 @@ from os import path
 
 from matplotlib import pyplot
 
+from library import Cohesion
 from library import PaperSettings
 from library import ReadArena
 from library import Swarm
@@ -18,6 +19,7 @@ from pyBat import SaveLoad
 
 arena_names = ['branched'] #default 'branched'
 conditions = ['default'] #default 'default'
+cohesion = None # None = original rule; or a preset from library/Cohesion.py, e.g. 'fuzzy_cohesion_noguard'
 
 replications = 1
 number_of_bats = 5 #default 5
@@ -32,10 +34,12 @@ for arena_name in arena_names:
         for replication in range(replications):
             pyplot.close('all')
             replication_string = '%0.3i' % replication
+            cohesion_tag = Cohesion.tag(Cohesion.get_params(cohesion))
             result_output_file = 'run_' + condition + '_' + arena_name + '_' + replication_string + '.pck'
+            if cohesion_tag: result_output_file = 'run_' + cohesion_tag + '_' + condition + '_' + arena_name + '_' + replication_string + '.pck'
             result_output_file = path.join(PaperSettings.results_folder, result_output_file)
             arena = ReadArena.read_arena(arena_name, scale=0.1, plot=False)
-            test_swarm = Swarm.Swarm(number_of_bats, arena=arena, condition=condition, replication=replication)
+            test_swarm = Swarm.Swarm(number_of_bats, arena=arena, condition=condition, replication=replication, cohesion=cohesion)
 
             # Run
             positions = test_swarm.bat_positions

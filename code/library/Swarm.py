@@ -7,6 +7,7 @@ import pandas
 from matplotlib import pyplot
 from sklearn.metrics import pairwise_distances
 
+from library import Cohesion
 from library import PulseGeneration
 from library import ReadArena
 from library import Tadarida
@@ -23,7 +24,7 @@ half_width = 125  # half width of integration window
 
 
 class Swarm:
-    def __init__(self, nr_of_bats, arena, name='swarm', condition='default', replication=None):
+    def __init__(self, nr_of_bats, arena, name='swarm', condition='default', replication=None, cohesion=None):
         self.max_speed = 9
         self.pulse_interval = 1/25
         self.processing_interval = self.pulse_interval * 0.5 # This is the section of the signal the bats actually process
@@ -47,6 +48,13 @@ class Swarm:
         self.edge_points = arena['edge_points']
         self.center_points = arena['center_points']
         self.wall_collisions = 0
+
+        # Cohesion controller (library/Cohesion.py). None = original steering, untouched.
+        # Accepts a preset name, a dict of parameters or a Cohesion.CohesionParams. Draws no random numbers.
+        self.cohesion = Cohesion.get_params(cohesion)
+        self.cohesion_tag = Cohesion.tag(self.cohesion)
+        self.cohesion_state = {}  # controller memory per bat id (only used by the adaptive rule)
+        if self.cohesion is not None: Cohesion.check_condition(condition)
 
         n_start_positions = self.start_region.shape[0]
 
@@ -336,6 +344,13 @@ class Swarm:
             if self.condition == 'cohesion':
                 sign = - numpy.sign(diffed1)
                 if maxed1 > 700: sign = numpy.sign(diffed1)
+            # Cohesion controller: replaces the sign by a turn fraction u in [-1, 1]
+            steering = None
+            if self.cohesion is not None:
+                previous_state = self.cohesion_state.get(current_bat.id)
+                steering = Cohesion.turn_fraction(maxed1, diffed1, self.cohesion, previous_state, dt=self.pulse_interval)
+                self.cohesion_state[current_bat.id] = steering.state
+                sign = steering.u
 
             if self.condition == 'muted':
                 focus_bat_calls = bat_nr % 2 == self.simulation_step_nr % 2
@@ -410,6 +425,7 @@ class Swarm:
             extra_log_items['speed'] = speed
             extra_log_items['maxed'] = max(maxed1, maxed2)
             extra_log_items['center_distance'] = center_distance
+            if steering is not None: extra_log_items.update(Cohesion.log_fields(steering))
             current_bat.update_log(extra_log_entries=extra_log_items)
             if one_bat: break
         self.simulation_step_nr = self.simulation_step_nr + 1
