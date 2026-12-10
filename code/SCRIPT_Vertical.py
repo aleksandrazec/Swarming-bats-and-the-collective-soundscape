@@ -21,7 +21,8 @@ EXPERIMENT SET (25 bats, condition 'default', 15 replications, max 300 steps)
                           v0_fc1 isolates the extra reflectors; v1_fc0 is the
                           diagnostic that shows whether bats drift without a
                           vertical centring cue.
-  curved, widened         v1_fc1, plus the v0_fc1 control.
+  curved, widened, roost  v1_fc1, plus the v0_fc1 control (roost = Mazar & Yovel
+                          L-corridor from ExtraArenas; flat, H = CORRIDOR_HEIGHT).
   sloped, sloped_curved,  v1_fc1 and the v0_fc1 control; sloped and sloped_curved
   sloped_flat             also v1_fc1_rp (route prior, --route-prior hypothesis).
   --sensitivity           branched and sloped, v1_fc1 with H = 1.6 or 4.0 m, or
@@ -126,7 +127,7 @@ def build_configs(arena_names=None, sensitivity=False, config_tags=None):
     for v in (False, True):
         for fc in (False, True):
             configs.append(make_config("branched", v, fc))
-    for arena in ("curved", "widened"):
+    for arena in ("curved", "widened", "roost"):
         configs += [make_config(arena, True, True), make_config(arena, False, True)]
     for arena in ("sloped", "sloped_curved", "sloped_flat"):
         configs += [make_config(arena, True, True), make_config(arena, False, True)]

@@ -283,10 +283,10 @@ def describe_arenas(arena_names, n_bats):
         print(ExtraArenas.format_stats(name, st) + "  %.2f" % (n_bats / st["start_surface_m2"]))
         if name == "roost":
             p = arena["params"]
-            print("    roost dimensions are (ExtraArenas.MY_*): chamber %.1f x %.1f m, "
-                  "exit %.1f m on the %s wall at %.2f, start %s"
-                  % (p["chamber_length"], p["chamber_width"], p["exit_width"], p["exit_wall"],
-                     p["exit_position"], p["start_mode"]))
+            print("    roost (Mazar & Yovel 2025): corridor %.1f x %.1f m, turn %s %.1f m before "
+                  "the exit, obstacle %.2f m wide %.2f m before the opening (%s)"
+                  % (p["length"], p["width"], p["turn"], p["turn_before_exit"],
+                     p["obstacle_width"], p["obstacle_distance"], p["obstacle_side"]))
         if arena["height_difference"]:
             print("    floor: %r (bats keep their fixed height; exit test is horizontal)"
                   % arena["floor_height"])

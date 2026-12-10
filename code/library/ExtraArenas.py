@@ -104,17 +104,28 @@ RECOVERY_DEPTHS = (0.05, 0.2, MAX_STEP)
 MAX_RECOVERY_ANGLE = 40.0    # deg between recovery heading and inward wall normal
                              # (a bat at 1 m/s turns ~45 deg per step: Holderied.turning_rate)
 
+
 # --------------------------------------------------------------------------
-# Mazar & Yovel (2025, eLife) roost layout.
+# Mazar & Yovel (2025, eLife 14:RP105571) roost layout.
+# From their Methods: a corridor 14.5 m long x 2.5 m wide with a right-angle
+# turn 5.5 m before the exit, an obstacle 1.25 m wide 2.25 m in front of the
+# opening, and a 2 x 1.5 m start area at the far end of the corridor.
+# Not given in their text (our choices, marked "ours"): turn direction,
+# obstacle depth and position across the corridor, exit = whole corridor end.
 # --------------------------------------------------------------------------
-MY_CHAMBER_LENGTH = 15.0
-MY_CHAMBER_WIDTH = 10.0
-MY_EXIT_WIDTH = 3.0
-MY_EXIT_WALL = 'east'
-MY_EXIT_POSITION = 0.5
-MY_START_POSITION = (0.25, 0.5)
-MY_START_MODE = 'disc'
-MY_EXIT_DEPTH = 2.0
+MY_CORRIDOR_LENGTH = 14.5     # m, along the centre line (theirs)
+MY_CORRIDOR_WIDTH = 2.5       # m (theirs)
+MY_TURN_BEFORE_EXIT = 5.5     # m, right-angle turn this far before the opening (theirs)
+MY_TURN = 'left'              # ours: 'left' or 'right' (direction not stated)
+MY_OBSTACLE_WIDTH = 1.25      # m, across the corridor (theirs)
+MY_OBSTACLE_DISTANCE = 2.25   # m, in front of the opening (theirs)
+MY_OBSTACLE_DEPTH = 0.25      # ours: m, along the corridor (not stated)
+MY_OBSTACLE_SIDE = 'centre'   # ours: 'centre', 'left' or 'right' (check their Fig. 1A)
+MY_START_LENGTH = 2.0         # m, start area along the corridor (theirs: 2 x 1.5 m)
+MY_START_WIDTH = 1.5          # m, start area across the corridor (theirs)
+MY_EXIT_DEPTH = 1.0           # ours: short passage behind the opening that holds the exit zone
+MY_CORNER_INSIDE = 0.25       # ours: corner rounding, must stay below half the narrowest gap
+MY_CORNER_BUILDING = 0.1      # ours: rounding of the obstacle corners
 
 
 # --------------------------------------------------------------------------
@@ -533,51 +544,75 @@ def urban_obstacles(name='urban_pillars', street_width=7.0, length=45.0,
 # --------------------------------------------------------------------------
 # A3: Mazar & Yovel (2025) style roost chamber with an exit opening
 # --------------------------------------------------------------------------
-def roost(name='roost', chamber_length=MY_CHAMBER_LENGTH, chamber_width=MY_CHAMBER_WIDTH,
-          exit_width=MY_EXIT_WIDTH, exit_wall=MY_EXIT_WALL, exit_position=MY_EXIT_POSITION,
-          exit_depth=MY_EXIT_DEPTH, start_mode=MY_START_MODE, start_position=MY_START_POSITION):
-    """Roost / cave chamber the bats start in, with one exit opening to find.
+def roost(name='roost', length=MY_CORRIDOR_LENGTH, width=MY_CORRIDOR_WIDTH,
+          turn_before_exit=MY_TURN_BEFORE_EXIT, turn=MY_TURN,
+          obstacle_width=MY_OBSTACLE_WIDTH, obstacle_depth=MY_OBSTACLE_DEPTH,
+          obstacle_distance=MY_OBSTACLE_DISTANCE, obstacle_side=MY_OBSTACLE_SIDE,
+          start_length=MY_START_LENGTH, start_width=MY_START_WIDTH, exit_depth=MY_EXIT_DEPTH,
+          corner_inside=MY_CORNER_INSIDE, corner_building=MY_CORNER_BUILDING):
+    """L-shaped corridor: first leg along +x (bats start heading +x), a 90 degree
+    turn, then turn_before_exit m to the opening. `length` is measured along the
+    centre line. Behind the opening a short passage (exit_depth m) holds the exit
+    zone, which starts 0.2 m past the opening.
 
-    A bat counts as exited when it is within 0.15 m (Swarm's threshold) of the
-    exit zone, which starts 0.2 m behind the opening: it has passed the opening.
-    The exit zone sits in a short passage (exit_depth m) behind the opening.
+    obstacle_side   'centre' (two gaps of (width - obstacle_width) / 2) or
+                    'left' / 'right' (one gap of width - obstacle_width), seen in
+                    the direction of flight
+    corner_inside   rounding radius; must stay below half the narrowest gap
     """
-    L, W = chamber_length, chamber_width
-    chamber = geometry.box(0, 0, L, W)
-    if exit_wall in ('east', 'west'):
-        wall_length = W
-    elif exit_wall in ('north', 'south'):
-        wall_length = L
+    if turn not in ('left', 'right'):
+        raise ValueError("turn must be 'left' or 'right'")
+    sign = 1.0 if turn == 'left' else -1.0
+    half = width / 2
+    leg1 = length - turn_before_exit            # centre line before the turn
+    leg2 = turn_before_exit                     # centre line after the turn
+    # corridor ends where the second leg's centre line reaches leg2
+    y_open = sign * leg2
+    first = geometry.box(0, -half, leg1 + half, half)
+    y0, y1 = sorted((-sign * half, y_open))
+    second = geometry.box(leg1 - half, y0, leg1 + half, y1)
+    yp0, yp1 = sorted((y_open, y_open + sign * exit_depth))
+    passage = geometry.box(leg1 - half, yp0, leg1 + half, yp1)
+    free = shapely.union_all([first, second, passage])
+
+    # obstacle across the second leg, obstacle_distance m before the opening
+    yc = y_open - sign * obstacle_distance
+    gap = width - obstacle_width
+    if obstacle_side == 'centre':
+        xc = leg1
+    elif obstacle_side in ('left', 'right'):
+        # flying along +y (turn left) the left side is -x; along -y it is +x
+        to_left = -sign
+        side = to_left if obstacle_side == 'left' else -to_left
+        xc = leg1 + side * (half - obstacle_width / 2)
     else:
-        raise ValueError("exit_wall must be 'east', 'west', 'north' or 'south'")
-    centre = exit_position * wall_length
-    lo, hi = centre - exit_width / 2, centre + exit_width / 2
-    if lo < 0.5 or hi > wall_length - 0.5:
-        raise ValueError("exit opening does not fit on the %s wall" % exit_wall)
-    d, m = exit_depth, 0.2   # m: exit zone starts 0.2 m behind the opening
-    if exit_wall == 'east':
-        passage = geometry.box(L - 0.01, lo, L + d, hi)
-        end_geom = geometry.box(L + m, lo, L + d, hi)
-    elif exit_wall == 'west':
-        passage = geometry.box(-d, lo, 0.01, hi)
-        end_geom = geometry.box(-d, lo, -m, hi)
-    elif exit_wall == 'north':
-        passage = geometry.box(lo, W - 0.01, hi, W + d)
-        end_geom = geometry.box(lo, W + m, hi, W + d)
+        raise ValueError("obstacle_side must be 'centre', 'left' or 'right'")
+    obstacle = geometry.box(xc - obstacle_width / 2, yc - obstacle_depth / 2,
+                            xc + obstacle_width / 2, yc + obstacle_depth / 2)
+    narrowest = gap / 2 if obstacle_side == 'centre' else gap
+    if corner_inside >= narrowest / 2:
+        raise ValueError("corner_inside %.2f m must be below half the narrowest gap (%.2f m)"
+                         % (corner_inside, narrowest))
+    if obstacle_side == 'centre':
+        # free-standing: a hole in the polygon
+        poly = geometry.Polygon(free.exterior.coords, [obstacle.exterior.coords])
     else:
-        passage = geometry.box(lo, -d, hi, 0.01)
-        end_geom = geometry.box(lo, -d, hi, -m)
-    poly = round_corners(shapely.union_all([chamber, passage]))
-    if start_mode == 'disc':
-        start_geom = _disc(start_position[0] * L, start_position[1] * W)
-    elif start_mode == 'chamber':
-        start_geom = chamber.buffer(-0.5)
-    else:
-        raise ValueError("start_mode must be 'disc' or 'chamber'")
-    params = dict(chamber_length=L, chamber_width=W, exit_width=exit_width, exit_wall=exit_wall,
-                  exit_position=exit_position, exit_depth=exit_depth, start_mode=start_mode,
-                  start_position=tuple(start_position), placeholders=True)
-    return _finalize(name, 'roost', poly, start_geom, end_geom, params)
+        # attached to a side wall: cut out of the free space
+        poly = free.difference(obstacle)
+    poly = round_corners(poly, inside=corner_inside, building=corner_building)
+    if obstacle_side == 'centre' and len(poly.interiors) != 1:
+        raise ValueError("the obstacle merged with a wall when rounding corners")
+
+    start_geom = geometry.box(0, -start_width / 2, start_length, start_width / 2)
+    ye0, ye1 = sorted((y_open + sign * 0.2, y_open + sign * exit_depth))
+    end_geom = geometry.box(leg1 - half, ye0, leg1 + half, ye1)
+    path_xy = numpy.array([[0.0, 0.0], [leg1, 0.0], [leg1, y_open]])
+    params = dict(length=length, width=width, turn_before_exit=turn_before_exit, turn=turn,
+                  obstacle_width=obstacle_width, obstacle_depth=obstacle_depth,
+                  obstacle_distance=obstacle_distance, obstacle_side=obstacle_side,
+                  start_length=start_length, start_width=start_width, exit_depth=exit_depth,
+                  corner_inside=corner_inside, corner_building=corner_building)
+    return _finalize(name, 'roost', poly, start_geom, end_geom, params, path_xy=path_xy)
 
 
 # --------------------------------------------------------------------------
@@ -782,10 +817,11 @@ def main(show=False):
           "dh_m = exit height - entrance height; ctr_max = largest distance from free space to a "
           "centre point (m); recov_fail = simulated wall crossings whose recovery heading fails")
     print("Plots saved as output/arena_<name>.png")
-    print("Mazar & Yovel 'roost' uses dimensions: chamber %.1f x %.1f m, exit %.1f m "
-          "on the %s wall at %.2f, start %s at %s. Set the MY_* constants."
-          % (MY_CHAMBER_LENGTH, MY_CHAMBER_WIDTH, MY_EXIT_WIDTH, MY_EXIT_WALL, MY_EXIT_POSITION,
-             MY_START_MODE, MY_START_POSITION))
+    print("Mazar & Yovel 'roost': corridor %.1f x %.1f m, turn %s %.1f m before the exit, "
+          "obstacle %.2f m wide %.2f m before the opening (%s), start %.1f x %.1f m."
+          % (MY_CORRIDOR_LENGTH, MY_CORRIDOR_WIDTH, MY_TURN, MY_TURN_BEFORE_EXIT,
+             MY_OBSTACLE_WIDTH, MY_OBSTACLE_DISTANCE, MY_OBSTACLE_SIDE,
+             MY_START_LENGTH, MY_START_WIDTH))
     if problems:
         print("\nPROBLEMS:\n  " + "\n  ".join(problems))
     else:
