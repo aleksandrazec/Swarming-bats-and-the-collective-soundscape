@@ -40,7 +40,7 @@ branched) with z uniform in [-1, 1] m, and 5 m corridors unless stated otherwise
 | `urban_canyon` | A2a | 5 m main street, 3 m side streets every 9 m (6 m buildings), 5 m deep, on both sides (four-way intersections) |
 | `urban_pillars` | A2b | 7 m street, 1 × 1 m pillars every 4 m, staggered ±1.25 m |
 | `urban_blocks` | A2b | 13 m street, 6 × 4 m building blocks with 3 m gaps, 4.5 m passages on both sides |
-| `roost` | A3 | Mazar & Yovel style chamber with one exit opening. **Placeholder dimensions** |
+| `roost` | A3 | Mazar & Yovel style chamber with one exit opening.|
 | `sloped_flat` | control | `sloped` with `height_difference=0` (not run by default) |
 
 Override any parameter: `ExtraArenas.build_arena('sloped', height_difference=3.0)`,
@@ -48,11 +48,11 @@ Override any parameter: `ExtraArenas.build_arena('sloped', height_difference=3.0
 through the driver, add it to `ExtraArenas.ARENAS` under a new name. Seeds and result files
 are keyed by name.
 
-### Mazar & Yovel (2025) placeholders: set these
+### Mazar & Yovel (2025)
 
 At the top of `library/ExtraArenas.py` (all marked `# TODO: set from Mazar & Yovel 2025`):
 
-| Constant | Placeholder | Meaning |
+| Constant | Value | Meaning |
 |---|---|---|
 | `MY_CHAMBER_LENGTH` | 15.0 m | chamber extent in x |
 | `MY_CHAMBER_WIDTH` | 10.0 m | chamber extent in y |

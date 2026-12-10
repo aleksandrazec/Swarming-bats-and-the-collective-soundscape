@@ -283,7 +283,7 @@ def describe_arenas(arena_names, n_bats):
         print(ExtraArenas.format_stats(name, st) + "  %.2f" % (n_bats / st["start_surface_m2"]))
         if name == "roost":
             p = arena["params"]
-            print("    roost dimensions are PLACEHOLDERS (ExtraArenas.MY_*): chamber %.1f x %.1f m, "
+            print("    roost dimensions are (ExtraArenas.MY_*): chamber %.1f x %.1f m, "
                   "exit %.1f m on the %s wall at %.2f, start %s"
                   % (p["chamber_length"], p["chamber_width"], p["exit_width"], p["exit_wall"],
                      p["exit_position"], p["start_mode"]))

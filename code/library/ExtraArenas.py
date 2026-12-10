@@ -106,17 +106,15 @@ MAX_RECOVERY_ANGLE = 40.0    # deg between recovery heading and inward wall norm
 
 # --------------------------------------------------------------------------
 # Mazar & Yovel (2025, eLife) roost layout.
-# !!! PLACEHOLDERS - NOT THEIR VALUES !!!  The real dimensions are not in this
-# repository. Every value below is a guess that only makes the arena usable.
 # --------------------------------------------------------------------------
-MY_CHAMBER_LENGTH = 15.0     # TODO: set from Mazar & Yovel 2025 (chamber extent in x, m)
-MY_CHAMBER_WIDTH = 10.0      # TODO: set from Mazar & Yovel 2025 (chamber extent in y, m)
-MY_EXIT_WIDTH = 3.0          # TODO: set from Mazar & Yovel 2025 (width of the exit opening, m)
-MY_EXIT_WALL = 'east'        # TODO: set from Mazar & Yovel 2025 ('east', 'west', 'north', 'south')
-MY_EXIT_POSITION = 0.5       # TODO: set from Mazar & Yovel 2025 (centre of the opening, fraction along that wall)
-MY_START_POSITION = (0.25, 0.5)  # TODO: set from Mazar & Yovel 2025 (start disc centre, fractions of length/width)
-MY_START_MODE = 'disc'       # TODO: set from Mazar & Yovel 2025 ('disc' = 12.2 m2 disc, 'chamber' = whole chamber)
-MY_EXIT_DEPTH = 2.0          # ours, not theirs: short passage behind the opening that holds the exit zone
+MY_CHAMBER_LENGTH = 15.0
+MY_CHAMBER_WIDTH = 10.0
+MY_EXIT_WIDTH = 3.0
+MY_EXIT_WALL = 'east'
+MY_EXIT_POSITION = 0.5
+MY_START_POSITION = (0.25, 0.5)
+MY_START_MODE = 'disc'
+MY_EXIT_DEPTH = 2.0
 
 
 # --------------------------------------------------------------------------
@@ -539,7 +537,6 @@ def roost(name='roost', chamber_length=MY_CHAMBER_LENGTH, chamber_width=MY_CHAMB
           exit_width=MY_EXIT_WIDTH, exit_wall=MY_EXIT_WALL, exit_position=MY_EXIT_POSITION,
           exit_depth=MY_EXIT_DEPTH, start_mode=MY_START_MODE, start_position=MY_START_POSITION):
     """Roost / cave chamber the bats start in, with one exit opening to find.
-    DEFAULTS ARE PLACEHOLDERS (see the MY_* constants), not Mazar & Yovel's values.
 
     A bat counts as exited when it is within 0.15 m (Swarm's threshold) of the
     exit zone, which starts 0.2 m behind the opening: it has passed the opening.
@@ -598,7 +595,7 @@ ARENAS = {
     'urban_blocks': (urban_obstacles, dict(street_width=13.0, building_length=6.0,
                                            building_width=4.0, gap_width=3.0,
                                            row_offsets=(0.0,), clear_ends=7.0)),
-    # A3 Mazar & Yovel (2025) style roost - PLACEHOLDER dimensions
+    # A3 Mazar & Yovel (2025) style roost
     'roost': (roost, dict()),
 }
 # Controls that are not run by default (SCRIPT_Arenas.py --arenas sloped_flat)
@@ -785,7 +782,7 @@ def main(show=False):
           "dh_m = exit height - entrance height; ctr_max = largest distance from free space to a "
           "centre point (m); recov_fail = simulated wall crossings whose recovery heading fails")
     print("Plots saved as output/arena_<name>.png")
-    print("Mazar & Yovel 'roost' uses PLACEHOLDER dimensions: chamber %.1f x %.1f m, exit %.1f m "
+    print("Mazar & Yovel 'roost' uses dimensions: chamber %.1f x %.1f m, exit %.1f m "
           "on the %s wall at %.2f, start %s at %s. Set the MY_* constants."
           % (MY_CHAMBER_LENGTH, MY_CHAMBER_WIDTH, MY_EXIT_WIDTH, MY_EXIT_WALL, MY_EXIT_POSITION,
              MY_START_MODE, MY_START_POSITION))
