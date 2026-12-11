@@ -18,3 +18,7 @@ code/arenas/**/*.png
 # Local editor settings
 .vscode/
 .idea/
+*:Zone.Identifier
+*.log
+*:Zone.Identifier
+*.log
