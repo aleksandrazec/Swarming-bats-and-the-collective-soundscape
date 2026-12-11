@@ -106,6 +106,7 @@ import numpy
 import pandas
 from scipy.stats import gaussian_kde
 
+from library import Cohesion
 from library import PaperSettings
 from library import ReadArena
 from library import Swarm
@@ -201,10 +202,14 @@ NAN = float("nan")
 # --------------------------------------------------------------------------
 # Helpers
 # --------------------------------------------------------------------------
-def result_filename(arena_name, condition, n_bats, replication):
-    """The 'base_' prefix keeps these files apart from runs made with the old script."""
+def result_filename(arena_name, condition, n_bats, replication, cohesion_tag=""):
+    """The 'base_' prefix keeps these files apart from runs made with the old script.
+    Runs with the cohesion controller start with the controller tag ('coh-...', see Cohesion.tag)."""
     tag = "" if n_bats == BASE_BATS else "_%dbats" % n_bats
-    name = "base_%s_%s%s_%0.3i.pck" % (condition, arena_name, tag, replication)
+    if cohesion_tag:
+        name = "%s_%s_%s%s_%0.3i.pck" % (cohesion_tag, condition, arena_name, tag, replication)
+    else:
+        name = "base_%s_%s%s_%0.3i.pck" % (condition, arena_name, tag, replication)
     return path.join(PaperSettings.results_folder, name)
 
 
@@ -320,13 +325,16 @@ def compute_metrics(swarm, nn_records, steps_run, n_bats):
 
 
 def run_one(arena_name, condition, n_bats, arena_scale, replication,
-            max_steps, save=True):
+            max_steps, save=True, cohesion=None):
     """One simulation run. The loop mirrors SCRIPT_Swarm.py, with two changes:
     (1) perched bats are only regenerated every step for the perched conditions
     (for the others one set is created once, because Swarm.get_pulses_single_bat
     always computes the 'perched' pulses and needs a non-empty list);
     (2) nearest-neighbour distances are stored per step so the first 50 steps
-    can be discarded afterwards."""
+    can be discarded afterwards.
+    cohesion: None (original steering) or a Cohesion preset name / dict / CohesionParams.
+    The seed does not depend on cohesion, so cohesion runs are paired with the baseline
+    run of the same arena, condition, size and replication (same start positions)."""
     seed = make_seed(arena_name, condition, n_bats, replication)
     random.seed(seed)
     numpy.random.seed(seed)
@@ -339,7 +347,7 @@ def run_one(arena_name, condition, n_bats, arena_scale, replication,
     # Swarm.simulation_step prints one line per bat per step; silence it
     with open(os.devnull, "w") as devnull, contextlib.redirect_stdout(devnull):
         swarm = Swarm.Swarm(n_bats, arena=arena, condition=condition,
-                            replication=replication)
+                            replication=replication, cohesion=cohesion)
         if perched_proportion is None:
             swarm.set_perched_bats(proportion=0.25)
         for step in range(max_steps):
@@ -376,10 +384,12 @@ def run_one(arena_name, condition, n_bats, arena_scale, replication,
         "arena_scale": arena_scale,
         "seed": seed,
         "metrics": metrics,
+        "cohesion": swarm.cohesion_tag,
+        "cohesion_params": Cohesion.as_dict(swarm.cohesion),
     }
     if save:
         SaveLoad.pickle_save(result_filename(arena_name, condition, n_bats,
-                                             replication), result)
+                                             replication, swarm.cohesion_tag), result)
     return result
 
 
