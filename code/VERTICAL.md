@@ -43,7 +43,10 @@ s = VerticalSwarm.VerticalSwarm(25, arena, route_prior=True)                 # r
 s = VerticalSwarm.VerticalSwarm(25, arena, vertical_mode='louder_ear')       # cheaper up/down levels
 ```
 
-### Experiment set (25 bats, condition `default`, 15 replications)
+### Experiment set (25 bats, condition `default`)
+
+The results below use 3 replications per configuration (`--replications 3`); 15 would
+match the baselines.
 
 | Arena | Configurations |
 |---|---|
@@ -288,11 +291,14 @@ give plausible ranges, not targets.
 * Supported conditions with the extension on: `default`, `no_others`, `cohesion`,
   `random`, `perched`, `perched2` (not `muted` / `differential`).
 * With H = 4 m the wall reflectors still only span ±1 m around the mid height.
+* The corridor height (2 m, an assumption) and the flight-path angle limit (40°, taken
+  from dives) were not varied: the `--sensitivity` set exists but was not run. Results
+  that depend on them, such as the number of ceiling events and the 3D spacing, are
+  untested against these choices.
 
-## Results of the checks and short runs (2026-12-10)
+## Results of the checks (2026-12-10)
 
-All numbers below are from this machine. They come from **one replication** per
-configuration and are not yet a result.
+All numbers below are from this machine.
 
 **`--verify`** passed. `VerticalSwarm(vertical=False, floor_ceiling_acoustics=False)`
 equals `Swarm.Swarm` exactly: position difference 0, identical logs, wall crossings and
@@ -327,60 +333,114 @@ running at the same time, so absolute times are inflated):
   median 1.2 dB, max 3.8 dB). 0.1 m is used (= wall spacing); selection costs ~5 ms per
   surface per bat. A radius of 6 m vs 50 m changes nothing (0.000 dB).
 
-**Short runs** (25 bats, 1 replication each; `--summarize`). Baselines are B1/B6, 15 runs:
+## Results: 3 replications per configuration (2026-12-11)
 
-| | branched `v1_fc1` | branched `v1_fc0` (diagnostic) | sloped `v1_fc1` | B1/B6 |
-|---|---|---|---|---|
-| reached >50% exit | yes, step 202 | **no** (300-step cap, 0 exits) | yes, step 127 | step 165 [163, 167] |
-| wall collision events (all) | 8 | 3 | 5 | 3 [1, 6] |
-| floor / ceiling events | 0 / 5 | 1 / 1 (4600 / 2620 crossing steps) | 0 / 2 | – |
-| floor ↔ ceiling bounces | 0 | 0 | 0 | – |
-| % time < 13 cm from floor/ceiling | 1.2 | 100 | 0.4 | – |
-| z rel. mid: mean, SD (m) | +0.22, 0.29 | −0.27, 0.94 | +0.19, 0.29 | (z SD 0.28) |
-| z rel. 5–95% (m) | −0.29 … 0.71 | −0.98 … 0.98 | −0.32 … 0.61 | – |
-| NN mode 3D / xy (m) | 0.90 / 0.78 | 1.35 / 0.96 | 0.91 / 0.59 | 0.72 / 0.57 |
-| % steps < 13 cm from bat | 0.09 | 0 | 0 | 0.04 [0, 0.14] |
-| mean speed (m/s) | 7.97 | 1.12 | 7.98 | 8.78 |
-| \|γ\| median / 95% (deg) | 8.3 / 27 | – | 7.9 / 26 | – |
-| \|v_z\| median / 95% (m/s) | 1.2 / 3.8 | – | 1.1 / 4.7 | – |
-| steps without vertical cue | 4.6% | 0% | 6.7% | – |
-| runtime per bat-step (s) | 2.5 | 2.0 | 1.9 | – |
+48 runs: the 16 main configurations × 3 replications (25 bats, condition `default`,
+300-step cap). The sensitivity set was not run. Values are the median over the 3 runs,
+with [min, max] where the spread matters. Baselines (B1 for branched, the `default`
+runs for curved/widened) are 15 runs each from `baseline_summary.csv`. Reproduce with
+`python SCRIPT_Vertical.py --summarize`.
 
-* **With floor/ceiling echoes, heights vary and stay inside the bounds.** 9 of 25 bats
-  touched the ceiling at least once and none touched the floor. No bat bounced between
-  the surfaces, no bat got stuck, and bats still reached the exit. They sit about
-  0.2 m above the corridor mid height: the downward emission beam makes the floor
-  louder.
-* **Without floor/ceiling echoes, bats drift.** All 25 bats hit a surface (median first
-  contact at step 10) and then stayed pinned to it. Each step counts as a crossing, which
-  resets the speed to 1 m/s. No bat reached the exit in 300 steps. Other bats and the
-  ±1 m wall band alone do not give a usable vertical centring cue.
-* **Sloped arena:** bats climbed the 2.5 m without the route prior. The mean flight-path
-  angle per bat is +3.3° (the ramp needs 3.7°). More than half had passed the 3D exit
-  test by step 127. There is no fixed-height reference yet: `results/arenas/` does not
-  exist, so run `SCRIPT_Arenas.py --arenas sloped` or the `v0_fc1` control.
-* Compared with B1, branched `v1_fc1` took longer (202 vs 165 steps), had more wall
-  collision events (8 vs 3) and a lower mean speed. Every crossing, including the 9
-  ceiling crossings, resets the speed to 1 m/s. Bats were also more spread out (NN mode
-  0.90 / 0.78 m vs 0.72 / 0.57 m). One run, so treat these as directions to check with
-  15 replications.
+**With 3 runs, treat these as directions, not effect sizes.** Steps, speed, levels and
+height spread are already stable with 3–5 runs. Collision counts, NN modes and the
+% within 13 cm vary a lot and would need about 10–15 runs.
 
-**Field plausibility (ranges, not targets)**, per bat (median [lowest, highest bat]):
+### Flat arenas
 
-| | branched `v1_fc1` | sloped `v1_fc1` | Kloepper |
-|---|---|---|---|
-| max speed (m/s) | 9.0 | 9.0 | 11.1–22.8 (model capped at 9) |
-| average speed (m/s) | 8.1 [6.4, 9.0] | 9.0 [3.9, 9.0] | 10.7–19.6 |
-| max g | 3.06 [3.05, 3.06] | 3.06 [2.98, 3.06] | 2.6–9.2 (model capped by A_TOTAL = 30 m/s²) |
-| straightness | 0.68 [0.15, 0.85] | 0.96 [0.06, 0.98] | 0.43–1.00 (mean 0.90) |
-| average curvature (1/m) | 0.41 | 0.22 | mean 0.11 |
-| max curvature (1/m) | 3.1 [0.37, 9.1] | 0.37 [0.37, 9.6] | 0.08–0.55 |
-| mean flight-path angle (deg) | −0.3 [−3.6, 2.0] | +3.3 [−1.2, 4.6] | −58 … −9 (dives) |
-| Brasar: steps passing acc/turn/displacement | 99.6% | 99.7% | (filter limits) |
-| Brasar: steps ≤ 7 m/s | 19% | 19% | (9 m/s cap by design) |
+| | steps to >50% exit | wall collision events | floor / ceiling events | NN mode 3D / xy (m) | mean speed (m/s) | median level |
+|---|---|---|---|---|---|---|
+| **branched** B1 (15 runs) | 165 [163, 167] | 3 [1, 6] | – | 0.72 / 0.57 | 8.78 | 577 |
+| `v0_fc0` (original model, new seeds) | 166 [164, 167] | 4 [3, 7] | 0 / 0 | 0.65 / 0.54 | 8.71 | 569 |
+| `v0_fc1` (floor/ceiling echoes only) | 170 [168, 189] | 11 [5, 14] | 0 / 0 | 0.77 / 0.52 | 7.90 | 782 |
+| `v1_fc0` (vertical, no floor/ceiling echoes) | **never** (300-step cap, 0 exits) | 3 [0, 7] | 1 / 1 | 2.01 / 0.82 | 1.12 | 494 |
+| `v1_fc1` (vertical) | 205 [202, 205] | 9 [8, 12] | 0 / 5 [3, 5] | 0.90 / 0.78 | 7.71 | 725 |
+| **curved** baseline (15 runs) | 150 | 4 [0, 5] | – | 0.74 / 0.57 | 8.67 | 629 |
+| `v0_fc1` | 156 [154, 158] | 10 [9, 11] | 0 / 0 | 0.68 / 0.60 | 7.90 | 812 |
+| `v1_fc1` | 195 [195, 211] | 13 [12, 15] | 0 / 6 [4, 7] | 0.82 / 0.98 | 7.02 | 713 |
+| **widened** baseline (15 runs) | 112 | 3 [0, 5] | – | 0.73 / 0.62 | 8.71 | 592 |
+| `v0_fc1` | 114 [113, 120] | 6 [2, 8] | 0 / 0 | 0.80 / 0.72 | 8.01 | 821 |
+| `v1_fc1` | 143 [117, 157] | 9 [5, 11] | 0 / 4 [3, 5] | 0.76 / 0.67 | 7.29 | 712 |
+
+* **The original model is reproduced.** `v0_fc0` matches B1 within its range (166 vs 165
+  steps, 4 vs 3 collision events), with this script's own seeds.
+* **Floor/ceiling echoes alone change the horizontal behaviour.** With heights fixed
+  (`v0_fc1`), the extra echoes raise the median level (782 vs 569) and roughly double to
+  triple the wall collision events in all three arenas (11 vs 4, 10 vs 4, 6 vs 3).
+  Bats also spend more time within 13 cm of a wall (2.3% vs 0.4% of steps in branched).
+  Exit times change little. A likely reason is that the extra, roughly left/right
+  symmetric echoes mask part of the wall echoes and weaken the left/right difference.
+  This was not tested directly.
+* **Vertical movement slows the exit further.** `v1_fc1` needs 20–30% more steps than
+  `v0_fc1` (205 vs 170, 195 vs 156, 143 vs 114) and adds 3–7 ceiling events per run.
+  Mean speed is lower (7.0–7.7 vs 7.9–8.0 m/s), mainly because every crossing (wall,
+  floor or ceiling) resets the speed to 1 m/s. Bats are slightly more spread out in 3D
+  in branched and curved (NN mode 0.90 / 0.82 m vs 0.77 / 0.68 m), not in widened.
+* **Heights stay inside the corridor.** With floor/ceiling echoes, the height spread
+  (SD 0.29–0.31 m) is similar to the fixed random heights of the original model
+  (0.28 m). There are no floor↔ceiling bounces, and bats are within 13 cm of a surface
+  in only 1.1–1.6% of steps. Floor events are almost absent (1 in 24 vertical runs):
+  bats settle about 0.2 m above the mid height (5–95%: −0.3 … +0.7 m), which is the
+  emission-beam bias described in the limitations.
+* **Without floor/ceiling echoes, vertical flight fails** (`v1_fc0`, all 3 runs). Every
+  bat drifts onto the floor or ceiling, stays pinned there at 1 m/s, and no bat exits
+  in 300 steps. Other bats and the ±1 m wall band do not give a usable vertical cue.
+
+### Sloped arenas
+
+| | steps to >50% exit | bats exited | wall collision events | floor / ceiling events | height rel. to mid, 5–95% (m) | mean flight-path angle per bat |
+|---|---|---|---|---|---|---|
+| **sloped** (ramp 3.7°) `v0_fc1` (fixed height) | 215 [206, 264] | 13 | 8 [8, 12] | 1 / 0 | −2.56 … +0.02 | 0° (fixed) |
+| `v1_fc1` | 132 [127, 133] | 13 | 5 [4, 7] | 0 / 3 [2, 7] | −0.33 … +0.72 | +3.3° |
+| `v1_fc1_rp` (route prior) | 130 [128, 136] | 13–14 | 6 [5, 8] | 0 / 4 [4, 5] | −0.32 … +0.70 | +3.6° |
+| **sloped_curved** (ramp 3.3°) `v0_fc1` | **never**: 0.20–0.24 exited by step 300 | 5–6 | 9 [7, 12] | 1 / 0 | −2.05 … +0.28 | 0° (fixed) |
+| `v1_fc1` | 175 [168, 177] | 13 | 13 [9, 13] | 0 / 5 [4, 9] | −0.33 … +0.69 | +2.9° |
+| `v1_fc1_rp` | 185 [149, 187] | 13 | 11 [7, 12] | 0 / 4 [4, 7] | −0.28 … +0.69 | +2.7° |
+| **sloped_flat** (control, no ramp) `v0_fc1` | 124 [124, 125] | 13–15 | 5 [4, 6] | 0 / 0 | −0.39 … +0.40 | 0° (fixed) |
+| `v1_fc1` | 132 [125, 135] | 13 | 8 [4, 12] | 0 / 2 [2, 6] | −0.34 … +0.71 | 0.0° |
+
+* **On a slope, vertical movement is what lets the swarm through.** Fixed-height bats
+  end up far below the rising corridor (in `v0_fc1` up to 2.6 m below the mid height;
+  with vertical movement off this is counted but not corrected). They take 60% longer in sloped (215 vs 132 steps). In sloped_curved, at most 24% exit
+  within 300 steps. With vertical movement, bats follow the ramp without being told to:
+  their mean flight-path angle (+3.3° and +2.9°) is close to the ramp angle (3.7° and
+  3.3°).
+* **The route prior adds nothing measurable.** `v1_fc1_rp` and `v1_fc1` are within
+  each other's range on every measure in both sloped arenas. The acoustic floor/ceiling
+  cue alone is enough to climb.
+* **The slope costs nothing for vertical bats.** Without a ramp (`sloped_flat`)
+  vertical movement costs a few steps (132 vs 124). With a ramp, the vertical swarm
+  takes the same 132 steps in sloped. The flat-arena slowdown and the slope advantage
+  are therefore the same mechanism seen from two sides: vertical freedom costs a little
+  time where height doesn't matter, and is essential where it does.
+
+### Field plausibility (ranges, not targets)
+
+Per-bat measures, median over the 24 `v1_fc1` / `v1_fc1_rp` runs [lowest, highest run]:
+
+| | model | Kloepper et al. 2025 |
+|---|---|---|
+| max speed (m/s) | 9.0 | 11.1–22.8 (model capped at 9) |
+| average speed (m/s) | 8.6 [7.3, 9.0] | 10.7–19.6 |
+| max g | 3.06 [3.05, 3.06] | 2.6–9.2 (model capped by A_TOTAL = 30 m/s²) |
+| straightness | 0.84 [0.65, 0.96] | 0.43–1.00 (mean 0.90) |
+| average curvature (1/m) | 0.40 [0.22, 0.52] | mean 0.11 |
+| max curvature (1/m) | 3.3 [0.37, 5.4] | 0.08–0.55 |
+| mean flight-path angle (deg) | +0.7 [−0.7, +3.6] | −58 … −9 (dives) |
+| \|γ\| 95th percentile (deg) | 29 [25, 32] | – |
+| \|v_z\| 95th percentile (m/s) | 3.5 [3.0, 3.8] | – |
+| Brasar: steps passing acc/turn/displacement | 99.7% [99.4, 99.9] | (filter limits) |
 
 Accelerations reach the 30 m/s² budget (95th percentile 29.8 m/s²) but stay at or below
-it. Curvature is higher than Kloepper's because the model turns at its 2 g limit all the
-time. The large max curvatures are the 1 m/s steps right after a crossing (a 2 g turn at
-1 m/s has a radius of 5 cm). Mean flight-path angles are near level, unlike Kloepper's
-dives; that is expected, since this is corridor flight, not a dive into a roost.
+it. Curvature is higher than Kloepper's because the model always turns at its 2 g limit.
+The large max curvatures are the 1 m/s steps right after a crossing: a 2 g turn at 1 m/s
+has a radius of 5 cm. Arenas with few crossings (sloped, sloped_flat) have a max
+curvature of 0.37 1/m, inside Kloepper's range. Mean flight-path angles are near level
+in the flat arenas and follow the ramp in the sloped ones, unlike Kloepper's dives.
+This is expected for corridor flight rather than a dive into a roost.
+
+### Runtime
+
+Seconds per bat-step on this laptop, plugged in, performance mode, 4 runs in parallel:
+original model 0.9, floor/ceiling echoes only 0.7–1.1, vertical 1.2–2.1 (more in the
+longer arenas, because of the extra up/down cochlear runs). One run takes 35 min to
+3 h.
