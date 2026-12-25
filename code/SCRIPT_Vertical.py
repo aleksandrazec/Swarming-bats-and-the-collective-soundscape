@@ -23,6 +23,9 @@ EXPERIMENT SET (25 bats, condition 'default', 15 replications, max 300 steps)
                           vertical centring cue.
   curved, widened, roost  v1_fc1, plus the v0_fc1 control (roost = Mazar & Yovel
                           L-corridor from ExtraArenas; flat, H = CORRIDOR_HEIGHT).
+  urban_canyon,           v1_fc1, plus the v0_fc1 control (ExtraArenas A2a street
+  urban_pillars,          canyon with side streets, A2b pillars and blocks; flat,
+  urban_blocks            the obstacles are holes in the floor/ceiling grid).
   sloped, sloped_curved,  v1_fc1 and the v0_fc1 control; sloped and sloped_curved
   sloped_flat             also v1_fc1_rp (route prior, --route-prior hypothesis).
   --sensitivity           branched and sloped, v1_fc1 with H = 1.6 or 4.0 m, or
@@ -97,6 +100,9 @@ from pyBat import SaveLoad
 VERTICAL_FOLDER = path.join(PaperSettings.results_folder, "vertical")
 SUMMARY_FILE = path.join(VERTICAL_FOLDER, "vertical_summary.csv")
 ORIGINAL_ARENAS = ("branched", "curved", "widened")
+# Flat ExtraArenas street layouts: A2a canyon (side streets) and A2b free-standing
+# obstacles (pillars, blocks). Flat floor, so the 2D exit test applies.
+URBAN_ARENAS = ("urban_canyon", "urban_pillars", "urban_blocks")
 ORIGINAL_SCALE = base.BASE_SCALE
 CONDITION = "default"
 
@@ -127,7 +133,7 @@ def build_configs(arena_names=None, sensitivity=False, config_tags=None):
     for v in (False, True):
         for fc in (False, True):
             configs.append(make_config("branched", v, fc))
-    for arena in ("curved", "widened", "roost"):
+    for arena in ("curved", "widened", "roost") + URBAN_ARENAS:
         configs += [make_config(arena, True, True), make_config(arena, False, True)]
     for arena in ("sloped", "sloped_curved", "sloped_flat"):
         configs += [make_config(arena, True, True), make_config(arena, False, True)]

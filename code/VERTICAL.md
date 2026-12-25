@@ -55,6 +55,7 @@ match the baselines.
 | `sloped`, `sloped_curved` | `v1_fc1`, `v0_fc1`, `v1_fc1_rp` (route prior) |
 | `sloped_flat` | `v1_fc1`, `v0_fc1` |
 | `roost` | `v1_fc1`, `v0_fc1` (Mazar & Yovel L-corridor with obstacle, flat; see `ARENAS.md`) |
+| `urban_canyon`, `urban_pillars`, `urban_blocks` | `v1_fc1`, `v0_fc1` (flat street layouts; obstacles are holes in the floor/ceiling grid; see `ARENAS.md`) |
 | `--sensitivity` | `branched`, `sloped`: `v1_fc1` with H = 1.6 or 4.0 m, or GAMMA_MAX = 20 or 58° (one change at a time) |
 
 `v0_fc0` is the original model, run with this script's seeds (a fresh replicate of B1).
