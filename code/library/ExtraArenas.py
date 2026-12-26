@@ -79,6 +79,7 @@ import math
 
 import numpy
 import shapely
+from scipy.interpolate import CubicSpline
 from scipy.spatial import cKDTree
 from shapely import geometry
 from shapely.geometry.polygon import orient
@@ -188,6 +189,58 @@ class FloorProfile:
     def __repr__(self):
         return ("FloorProfile(height_difference=%g, ramp %.1f-%.1f m of %.1f m, %s)"
                 % (self.height_difference, self.ramp_start, self.ramp_end, self.length, self.shape))
+
+
+class BranchedFloorProfile:
+    """Floor height (m) for a corridor that splits: one route per exit, sharing a trunk.
+
+    Every route is flat at 0 up to ramp_start, then changes linearly to its own entry of
+    height_differences, reached landing m before the end of the route. The height at
+    (x, y) is the average over the routes' points, weighted with a Gaussian of their
+    distance to (x, y). Taking the nearest route point instead (as FloorProfile does)
+    would give a step where the nearest point switches from one branch to the other.
+
+        floor(x, y)            # numpy arrays or scalars, like FloorProfile
+    """
+    is_flat = False
+    SPACING = 0.5     # m between route points
+    SMOOTHING = 0.75  # m, standard deviation of the weights
+
+    def __init__(self, routes, height_differences, ramp_start=3.0, landing=3.0):
+        self.routes = [numpy.asarray(route, dtype=float) for route in routes]
+        self.height_differences = [float(h) for h in height_differences]
+        # one number for the code that only asks "is there a height difference?"
+        self.height_difference = max(self.height_differences, key=abs)
+        lengths = [geometry.LineString(route).length for route in self.routes]
+        self.length = min(lengths)
+        self.ramp_start = float(ramp_start)
+        # the same ramp on every route, so routes with equal heights agree at the split
+        self.ramp_end = self.length - float(landing)
+        self.route_samples = []    # per route: x, y, height at the centre line, distance
+        for route, length, height in zip(self.routes, lengths, self.height_differences):
+            s = numpy.linspace(0, length, int(round(length / self.SPACING)) + 1)
+            xy = shapely.get_coordinates(shapely.line_interpolate_point(geometry.LineString(route), s))
+            u = numpy.clip((s - self.ramp_start) / (self.ramp_end - self.ramp_start), 0.0, 1.0)
+            self.route_samples.append(numpy.column_stack((xy, height * u, s)))
+        self._points = numpy.vstack(self.route_samples)
+
+    def _average(self, x, y, column):
+        x, y = numpy.broadcast_arrays(numpy.asarray(x, dtype=float), numpy.asarray(y, dtype=float))
+        d2 = ((x[..., None] - self._points[:, 0]) ** 2 + (y[..., None] - self._points[:, 1]) ** 2)
+        weights = numpy.exp(-(d2 - d2.min(axis=-1, keepdims=True)) / (2 * self.SMOOTHING ** 2))
+        result = (weights * self._points[:, column]).sum(axis=-1) / weights.sum(axis=-1)
+        return float(result) if numpy.ndim(result) == 0 else result
+
+    def __call__(self, x, y):
+        return self._average(x, y, 2)
+
+    def along(self, x, y):
+        """Distance from the start along the route (used by plot_arena)."""
+        return self._average(x, y, 3)
+
+    def __repr__(self):
+        return ("BranchedFloorProfile(height_differences=%s, ramp %.1f-%.1f m)"
+                % (self.height_differences, self.ramp_start, self.ramp_end))
 
 
 # --------------------------------------------------------------------------
@@ -616,6 +669,72 @@ def roost(name='roost', length=MY_CORRIDOR_LENGTH, width=MY_CORRIDOR_WIDTH,
 
 
 # --------------------------------------------------------------------------
+# A4: the original arenas with height added (same floor plan, exit higher or lower)
+# --------------------------------------------------------------------------
+# Middle line of the corridor from start to exit (m, coordinates of
+# ReadArena.read_arena(.., scale=0.1)). curved and branched: smoothed skeleton.
+WIDENED_PATH = [(-19, -7.5), (0, 0), (19, 7.5)]
+CURVED_PATH = [
+    (-20.9, -11.0), (-18.8, -10.9), (-16.8, -10.7), (-14.8, -10.4), (-12.9, -9.8), (-11.0, -9.1),
+    (-9.2, -8.2), (-7.5, -7.0), (-6.0, -5.7), (-4.6, -4.2), (-3.5, -2.6), (-2.5, -0.8), (-1.7, 1.0),
+    (-0.9, 2.9), (0.0, 4.7), (1.2, 6.3), (2.6, 7.8), (4.3, 8.9), (6.1, 9.6), (8.1, 10.0),
+    (10.1, 10.1), (12.1, 9.8), (14.0, 9.1), (15.8, 8.1), (17.3, 6.7), (18.4, 5.1), (19.4, 3.3)]
+BRANCHED_TRUNK = [
+    (-18.7, -20.0), (-16.7, -19.9), (-14.7, -19.7), (-12.7, -19.5), (-10.7, -19.2), (-8.7, -18.7),
+    (-6.8, -18.2), (-4.9, -17.7), (-3.0, -17.0), (-1.1, -16.1), (0.6, -15.1), (2.1, -13.7),
+    (3.2, -12.0), (4.0, -10.2), (4.4, -8.2), (4.5, -6.2), (4.5, -4.2), (4.4, -2.2), (4.3, -0.2),
+    (4.2, 1.9)]
+BRANCHED_LEFT = BRANCHED_TRUNK + [
+    (3.8, 3.8), (2.4, 5.2), (1.3, 6.9), (0.4, 8.7), (-0.6, 10.5), (-1.7, 12.2), (-2.8, 13.8),
+    (-4.1, 15.4), (-5.4, 16.9), (-6.8, 18.4)]
+BRANCHED_RIGHT = BRANCHED_TRUNK + [
+    (4.3, 3.0), (5.3, 4.7), (6.3, 6.4), (6.8, 8.3), (7.4, 10.2), (8.2, 12.0), (9.7, 13.3),
+    (11.4, 14.2), (13.2, 15.2), (14.9, 16.2), (16.6, 17.1)]
+BRANCHES_APART = 46.5   # m from the start: the two branches no longer share free space
+
+
+def _smooth_path(points, spacing=0.1):
+    """Smooth curve through the points. With straight pieces the nearest path point jumps
+    at every corner, which gives small steps in the floor on the inside of a bend."""
+    points = numpy.asarray(points, dtype=float)
+    s = numpy.concatenate(([0], numpy.cumsum(numpy.linalg.norm(numpy.diff(points, axis=0), axis=1))))
+    return CubicSpline(s, points)(numpy.linspace(0, s[-1], int(round(s[-1] / spacing)) + 1))
+
+
+def _raise_original(name, base, floor, samples, params):
+    """An original SVG arena with every z shifted by the local floor height."""
+    from library import ReadArena
+    arena = ReadArena.read_arena(base, scale=0.1)
+    for key in ('edge_points', 'sorted_edge_points', 'start_region', 'end_region', 'center_points'):
+        points = arena[key]
+        points[:, 2] = points[:, 2] + floor(points[:, 0], points[:, 1])
+    arena.update(base_name=name, floor_height=floor, height_difference=floor.height_difference,
+                 floor_height_samples=samples, original=base, family='with_height', params=params)
+    return arena
+
+
+def with_height(name, base, path_xy, height_difference):
+    """Original arena `base` with its exit height_difference m above (or below) the start.
+    path_xy is the middle line of the corridor; the first and last 3 m are flat."""
+    line = geometry.LineString(path_xy)
+    floor = FloorProfile(path_xy, height_difference, ramp_start=3.0, ramp_end=line.length - 3.0)
+    s = numpy.arange(0, floor.length, 0.5)
+    xy = shapely.get_coordinates(shapely.line_interpolate_point(line, s))
+    return _raise_original(name, base, floor, numpy.column_stack((xy, floor.at_distance(s))),
+                           dict(base=base, height_difference=height_difference))
+
+
+def branched_with_height(name, left, right, ramp_start=3.0):
+    """'branched' with its left exit `left` m and its right exit `right` m above the start.
+    With different heights, ramp_start must lie behind the split (BRANCHES_APART)."""
+    if left != right and ramp_start < BRANCHES_APART:
+        raise ValueError("exits at different heights need ramp_start >= %.1f m" % BRANCHES_APART)
+    floor = BranchedFloorProfile([BRANCHED_LEFT, BRANCHED_RIGHT], [left, right], ramp_start=ramp_start)
+    return _raise_original(name, 'branched', floor, floor.route_samples[0][:, :3],
+                           dict(base='branched', left=left, right=right, ramp_start=ramp_start))
+
+
+# --------------------------------------------------------------------------
 # Registry
 # --------------------------------------------------------------------------
 ARENAS = {
@@ -632,12 +751,22 @@ ARENAS = {
                                            row_offsets=(0.0,), clear_ends=7.0)),
     # A3 Mazar & Yovel (2025) style roost
     'roost': (roost, dict()),
+    # A4 original floor plans with the exit 2.5 m higher or lower
+    'widened_up': (with_height, dict(base='widened', path_xy=WIDENED_PATH, height_difference=2.5)),
+    'widened_down': (with_height, dict(base='widened', path_xy=WIDENED_PATH, height_difference=-2.5)),
+    'curved_up': (with_height, dict(base='curved', path_xy=_smooth_path(CURVED_PATH), height_difference=2.5)),
+    'curved_down': (with_height, dict(base='curved', path_xy=_smooth_path(CURVED_PATH), height_difference=-2.5)),
+    'branched_up': (branched_with_height, dict(left=2.5, right=2.5)),
+    'branched_down': (branched_with_height, dict(left=-2.5, right=-2.5)),
+    'branched_updown': (branched_with_height, dict(left=2.5, right=-2.5, ramp_start=BRANCHES_APART)),
 }
 # Controls that are not run by default (SCRIPT_Arenas.py --arenas sloped_flat)
 CONTROL_ARENAS = {
     'sloped_flat': (sloped, dict(path='straight', height_difference=0.0)),
 }
-DEFAULT_ARENAS = list(ARENAS)
+# Default set of SCRIPT_Arenas.py, whose bats keep a fixed height: without the A4 arenas
+DEFAULT_ARENAS = [name for name, (builder, _) in ARENAS.items()
+                  if builder not in (with_height, branched_with_height)]
 ALL_ARENAS = {**ARENAS, **CONTROL_ARENAS}
 
 
@@ -773,6 +902,37 @@ def format_stats(name, st):
         '%d/%d' % (st['recovery_fail'], st['recovery_checked']) if 'recovery_fail' in st else '-')
 
 
+def check_height_arena(arena, max_slope=25.0):
+    """Problems of an arena made from an original one: the floor plan must be exactly the
+    original's, the start at 0, every exit at its height, and the floor without steps."""
+    from library import ReadArena
+    original = ReadArena.read_arena(arena['original'], scale=0.1)
+    floor, params, problems = arena['floor_height'], arena['params'], []
+    for key in ('edge_points', 'start_region', 'end_region', 'center_points'):
+        if not numpy.array_equal(arena[key][:, :2], original[key][:, :2]):
+            problems.append('%s differs from %s' % (key, arena['original']))
+    if not numpy.array_equal(shapely.get_coordinates(arena['edge_poly']),
+                             shapely.get_coordinates(original['edge_poly'])):
+        problems.append('outline differs from %s' % arena['original'])
+    if numpy.abs(arena['start_region'][:, 2]).max() > 0.05:
+        problems.append('start is not at height 0')
+    wanted = {params['height_difference']} if 'height_difference' in params else {params['left'], params['right']}
+    error = numpy.abs(arena['end_region'][:, 2][:, None] - numpy.array(sorted(wanted)))
+    if error.min(axis=1).max() > 0.05 or error.min(axis=0).max() > 0.05:
+        problems.append('exit heights are not %s m' % sorted(wanted))
+    # steepest floor between neighbouring grid points that are both in the free space
+    X, Y, inside = _raster(arena['edge_poly'].buffer(0))
+    z = numpy.full(X.shape, numpy.nan)
+    z[inside] = floor(X[inside], Y[inside])
+    step = max(numpy.nanmax(numpy.abs(numpy.diff(z, axis=axis))) for axis in (0, 1))
+    slope = math.degrees(math.atan(step / GRID))
+    if slope > max_slope:
+        problems.append('floor slope of %.0f degrees' % slope)
+    print('%-16s same floor plan as %s; exits at %s m; steepest floor %.1f degrees'
+          % ('', arena['original'], sorted(wanted), slope))
+    return problems
+
+
 def main(show=False):
     import matplotlib
     if not show:
@@ -794,14 +954,19 @@ def main(show=False):
         arena = build_arena(name)
         st = arena_stats(arena)
         print(format_stats(name, st))
-        if not st['valid']:
+        if 'original' in arena:
+            # compared with the original instead of testing 'valid': the outline of
+            # 'curved' touches itself at one point, and it must stay as it is
+            problems += ['%s: %s' % (name, p) for p in check_height_arena(arena)]
+        elif not st['valid']:
             problems.append('%s: polygon invalid' % name)
         if st['start_inside'] < 1 or st['end_inside'] < 1:
             problems.append('%s: start/end points outside the free space' % name)
         if st.get('recovery_fail', 0):
             problems.append('%s: %d wall-crossing recoveries fail' % (name, st['recovery_fail']))
         if reference is not None:
-            for key in ('spacing_m', 'start_surface_m2'):
+            # the roost has the start area of Mazar & Yovel (3 m2) on purpose
+            for key in ('spacing_m',) if name == 'roost' else ('spacing_m', 'start_surface_m2'):
                 ratio = st[key] / reference[key]
                 if not 0.8 <= ratio <= 1.2:
                     problems.append('%s: %s differs from branched by %.0f%%'

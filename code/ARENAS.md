@@ -41,7 +41,16 @@ branched) with z uniform in [-1, 1] m, and 5 m corridors unless stated otherwise
 | `urban_pillars` | A2b | 7 m street, 1 × 1 m pillars every 4 m, staggered ±1.25 m |
 | `urban_blocks` | A2b | 13 m street, 6 × 4 m building blocks with 3 m gaps, 4.5 m passages on both sides |
 | `roost` | A3 | Mazar & Yovel (2025) L-shaped corridor, 14.5 × 2.5 m, right-angle turn 5.5 m before the exit, 1.25 m obstacle 2.25 m before the opening; 2 × 1.5 m start area instead of the start disc (see below) |
+| `widened_up`, `widened_down` | A4 | original `widened` floor plan, exit 2.5 m higher / lower |
+| `curved_up`, `curved_down` | A4 | original `curved` floor plan, exit 2.5 m higher / lower |
+| `branched_up`, `branched_down` | A4 | original `branched` floor plan, both exits 2.5 m higher / lower |
+| `branched_updown` | A4 | original `branched` floor plan, left exit 2.5 m higher, right exit 2.5 m lower; the ramps start after the split, so they are steeper |
 | `sloped_flat` | control | `sloped` with `height_difference=0` (not run by default) |
+
+The A4 arenas are for the combined model (`SCRIPT_Final.py`) and are not in the default set of
+`SCRIPT_Arenas.py`, whose bats keep a fixed height. Their walls, start, exits and centre points
+have exactly the x and y of the original arena; only the height is added. `python library/ExtraArenas.py`
+checks this, the exit heights and that the floor has no steps.
 
 Override any parameter: `ExtraArenas.build_arena('sloped', height_difference=3.0)`,
 `build_arena('urban_canyon', street_width=6, gap_width=4)`, etc. To run such a variant
