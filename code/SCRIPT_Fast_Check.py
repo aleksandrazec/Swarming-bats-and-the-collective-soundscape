@@ -11,8 +11,12 @@ Run from code/:
 The short runs put some bats just before a wall, the floor, the ceiling and the exit, so that all of
 these happen. Compared exactly: every log column, positions, stored pulse tables, crossings, exits and
 the state of both random generators. Nothing is written to results/.
+
+CASES names some arenas; any that no longer exist are skipped. If an arena was changed, --machine and --saved
+say so instead of reporting a false difference. After changing arenas: delete fast_reference.json, --record.
 """
 import SCRIPT_Combined as combined      # first: sets the BLAS threads before numpy is loaded
+import SCRIPT_Final as final
 
 import argparse
 import json
@@ -30,6 +34,7 @@ vertical_script = combined.vertical_script
 REFERENCE = "fast_reference.json"
 CASES = [("combined", "branched"), ("combined", "sloped_curved"), ("combined", "widened"), ("combined", "urban_pillars"),
          ("vertical", "curved"), ("original", "branched"), ("cohesion", "curved")]
+CASES = [(mode, arena) for mode, arena in CASES if arena in final.known_arenas()]
 N_BATS = 10
 STEPS = 3
 
@@ -67,7 +72,7 @@ def place_bats(swarm, arena):
 def short_run(mode, arena_name, fast):
     FastSwarm.enable() if fast else FastSwarm.disable()
     combined.seed_all(arena_name, N_BATS, 0)
-    arena = vertical_script.build_arena(arena_name)
+    arena = final.build_arena(arena_name)
     params = combined.cohesion_params(mode, combined.SETTING, "refit")
     with combined.quiet():
         swarm = combined.make_swarm(mode, N_BATS, arena, 0, params)
@@ -130,12 +135,16 @@ def check_saved(arena_name, replication, steps):
     steps = min(steps or saved["steps"], saved["steps"])
     old = {"log": swarm.export_bat_data(), "wall": swarm.outside_positions, "floor": swarm.floor_positions,
            "ceiling": swarm.ceiling_positions, "exits": saved["exit_steps"]}
+    old_version = final.arena_version(saved["arena"])
     del saved, swarm
     config = vertical_script.make_config(arena_name, True, True)
     FastSwarm.enable()
     random.seed(seed)
     numpy.random.seed(seed)
-    arena = vertical_script.build_arena(arena_name)
+    arena = final.build_arena(arena_name)
+    if final.arena_version(arena) != old_version:
+        print("Cannot compare: arena %s was changed after this run was saved." % arena_name)
+        return False
     exits = {}
     start = time.time()
     with combined.quiet():
@@ -176,7 +185,8 @@ def machine_case(case):
 
 def machine_data(workers):
     with multiprocessing.Pool(workers) as pool:
-        return dict(pool.map(machine_case, CASES[:4], chunksize=1))
+        runs = dict(pool.map(machine_case, [c for c in CASES if c[0] == "combined"], chunksize=1))
+    return {"arena versions": final.current_versions(sorted({a for m, a in CASES if m == "combined"})), "runs": runs}
 
 
 def check_machine(workers):
@@ -185,8 +195,12 @@ def check_machine(workers):
     # through json, so both sides have the same types; floats are stored exactly
     here = json.loads(json.dumps(machine_data(workers)))
     same = True
-    for name in reference:
-        a, b = reference[name], here[name]
+    for name in reference["runs"]:
+        arena = name.split()[1]
+        if reference["arena versions"][arena] != here["arena versions"].get(arena):
+            print("SKIPPED %s: this arena was changed or removed since the reference was recorded" % name)
+            continue
+        a, b = reference["runs"][name], here["runs"][name]
         if repr(a) == repr(b):
             print("OK      %s: identical to the reference machine" % name)
             continue

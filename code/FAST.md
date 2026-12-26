@@ -30,6 +30,13 @@ Optional: `python SCRIPT_Fast_Check.py --saved branched 0` repeats a complete sa
 If step 2 reports differences, that is not an error: another processor or library version can change the last digits.
 It only means that all runs compared with each other must come from one machine.
 
+## Arenas can change
+
+The scripts look arenas up by name (`python SCRIPT_Final.py --list-arenas`): everything in `library/ExtraArenas.py` and
+every `arenas/<name>.svg`. New ones work without changing any script here. The file name of a run contains a fingerprint
+of the arena's geometry, so after an arena is changed its runs are made again under a new name, and old and new are never mixed.
+After changing arenas, delete `fast_reference.json` and record it again with `python SCRIPT_Fast_Check.py --record`.
+
 ## Result runs (only when the arenas and zone edges are final)
 
 ```bash
