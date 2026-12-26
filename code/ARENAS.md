@@ -29,7 +29,7 @@ The baselines stay with `python SCRIPT_Replicate_Paper.py`.
 ## Arenas
 
 All start at the west end. Bats initially fly in +x because `Swarm` draws the heading from
-[-10°, 10°]. Every arena has a 12.2 m² start disc (the same start surface as the originals,
+[-10°, 10°]. Every arena except `roost` has a 12.2 m² start disc (the same start surface as the originals,
 so the starting density is the same), wall reflectors every 0.1045 m (the same density as
 branched) with z uniform in [-1, 1] m, and 5 m corridors unless stated otherwise.
 
@@ -40,7 +40,7 @@ branched) with z uniform in [-1, 1] m, and 5 m corridors unless stated otherwise
 | `urban_canyon` | A2a | 5 m main street, 3 m side streets every 9 m (6 m buildings), 5 m deep, on both sides (four-way intersections) |
 | `urban_pillars` | A2b | 7 m street, 1 × 1 m pillars every 4 m, staggered ±1.25 m |
 | `urban_blocks` | A2b | 13 m street, 6 × 4 m building blocks with 3 m gaps, 4.5 m passages on both sides |
-| `roost` | A3 | Mazar & Yovel style chamber with one exit opening. |
+| `roost` | A3 | Mazar & Yovel (2025) L-shaped corridor, 14.5 × 2.5 m, right-angle turn 5.5 m before the exit, 1.25 m obstacle 2.25 m before the opening; 2 × 1.5 m start area instead of the start disc (see below) |
 | `sloped_flat` | control | `sloped` with `height_difference=0` (not run by default) |
 
 Override any parameter: `ExtraArenas.build_arena('sloped', height_difference=3.0)`,
@@ -48,25 +48,34 @@ Override any parameter: `ExtraArenas.build_arena('sloped', height_difference=3.0
 through the driver, add it to `ExtraArenas.ARENAS` under a new name. Seeds and result files
 are keyed by name.
 
-### Mazar & Yovel (2025) placeholders: set these
+### Mazar & Yovel (2025) roost
 
-At the top of `library/ExtraArenas.py` (all marked `# TODO: set from Mazar & Yovel 2025`):
+Constants at the top of `library/ExtraArenas.py`. "Theirs" values come from the Methods of
+Mazar & Yovel (2025, eLife 14:RP105571); "ours" values are not given in their text and were
+chosen here.
 
-| Constant | Placeholder | Meaning |
-|---|---|---|
-| `MY_CHAMBER_LENGTH` | 15.0 m | chamber extent in x |
-| `MY_CHAMBER_WIDTH` | 10.0 m | chamber extent in y |
-| `MY_EXIT_WIDTH` | 3.0 m | width of the exit opening |
-| `MY_EXIT_WALL` | `'east'` | wall with the opening |
-| `MY_EXIT_POSITION` | 0.5 | centre of the opening, fraction along that wall |
-| `MY_START_POSITION` | (0.25, 0.5) | centre of the start disc, fractions of the chamber |
-| `MY_START_MODE` | `'disc'` | `'disc'` (12.2 m²) or `'chamber'` (whole chamber) |
-| `MY_EXIT_DEPTH` | 2.0 m | ours, not theirs: short passage behind the opening that holds the exit zone |
+| Constant | Value | Source | Meaning |
+|---|---|---|---|
+| `MY_CORRIDOR_LENGTH` | 14.5 m | theirs | corridor length along the centre line |
+| `MY_CORRIDOR_WIDTH` | 2.5 m | theirs | corridor width |
+| `MY_TURN_BEFORE_EXIT` | 5.5 m | theirs | right-angle turn this far before the opening |
+| `MY_TURN` | `'left'` | ours | turn direction (`'left'` or `'right'`, not stated) |
+| `MY_OBSTACLE_WIDTH` | 1.25 m | theirs | obstacle extent across the corridor |
+| `MY_OBSTACLE_DISTANCE` | 2.25 m | theirs | obstacle distance in front of the opening |
+| `MY_OBSTACLE_DEPTH` | 0.25 m | ours | obstacle extent along the corridor |
+| `MY_OBSTACLE_SIDE` | `'centre'` | ours | `'centre'` (free-standing, two gaps) or `'left'` / `'right'` (attached to a wall, one gap); check their Fig. 1A |
+| `MY_START_LENGTH` | 2.0 m | theirs | start area along the corridor |
+| `MY_START_WIDTH` | 1.5 m | theirs | start area across the corridor |
+| `MY_EXIT_DEPTH` | 1.0 m | ours | short passage behind the opening that holds the exit zone |
+| `MY_CORNER_INSIDE` | 0.25 m | ours | corner rounding; must stay below half the narrowest gap |
+| `MY_CORNER_BUILDING` | 0.1 m | ours | rounding of the obstacle corners |
 
-A bat has exited once it is through the opening. The exit zone starts 0.2 m behind the
-opening, and Swarm removes bats within 0.15 m of it. Only their arena and measures are
-taken over, not their navigation strategy. Because bats start flying in +x, an exit on the
-east wall lies straight ahead of them, so the choice of exit wall matters.
+The first leg runs along +x from the start area (bats start heading +x), then the corridor
+turns 90° and runs `MY_TURN_BEFORE_EXIT` m to the opening; the whole corridor end is the
+exit. Unlike the other arenas the roost starts bats in its 2 × 1.5 m (3 m²) start area, not
+in a 12.2 m² disc, so the starting density is higher. A bat has exited once it is through
+the opening: the exit zone starts 0.2 m behind the opening, and Swarm removes bats within
+0.15 m of it. Only their arena and measures are taken over, not their navigation strategy.
 
 ## Measures
 
