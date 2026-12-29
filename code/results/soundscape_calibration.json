@@ -1,0 +1,17 @@
+{
+  "about": "Zone edges of --rules cohesion and memory in SCRIPT_Soundscape.py (SOUNDSCAPE.md). Loudness at the louder ear, the authors' sound model with floor and ceiling as in SurfaceEchoes.py. quiet_full to comfort_high are the edges of cohesion_calibration.json. Changed by result, seeds 0-15: loud_full 912 -> 800, k_att 0.5 -> 0.2.",
+  "edges": {
+    "quiet_full": 600.0,
+    "comfort_low": 668.2,
+    "comfort_high": 727.2,
+    "loud_full": 800.0
+  },
+  "cohesion": {
+    "k_att": 0.2
+  },
+  "memory": {
+    "k_att": 0.1,
+    "memory": 5,
+    "memory_max": 3.0
+  }
+}

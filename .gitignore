@@ -22,3 +22,6 @@ code/arenas/**/*.png
 *.log
 *:Zone.Identifier
 *.log
+
+# Compiled sound engine
+_SoundEngine_*.so

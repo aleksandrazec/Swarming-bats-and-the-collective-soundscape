@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bat swarm replay</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;500;700&family=Sofia+Sans+Condensed:wght@500;700&display=swap">
+<style>
+/* limestone and lamp light; blue, cream and orange are kept for loudness, red for hits */
+:root{--rock:#1d1714;--deck:#282019;--line:#4b3e33;--ink:#f3e9da;--dim:#b7a793;--quiet:#58aaff;--calm:#f6ecdb;--loud:#ff7033;--hit:#ff3d5e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--rock);color:var(--ink);color-scheme:dark;font:16px/1.45 "Sofia Sans",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+button,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;min-height:40px;padding:0 12px;border-radius:6px}
+button:hover{background:#ffffff14}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.group{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.group button{display:block;border-radius:0;color:var(--dim);white-space:nowrap}
+.group button+button{border-left:1px solid var(--line)}
+.group i{font-style:normal;white-space:pre}.group button::first-letter{text-transform:uppercase}
+@media(max-width:1000px){.group i{display:none}}
+.group [aria-pressed=true]{background:var(--ink);color:#1d1714;font-weight:700}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between;padding:8px 18px 10px}
+#top h1{margin:0;font-size:32px;line-height:1.05;font-weight:700;letter-spacing:-.01em}
+#scene{display:flex;align-items:center;gap:10px;padding:2px 10px;margin-left:-10px;text-align:left;min-height:38px}
+#scene svg{width:14px;height:9px;flex:none}
+#about{color:var(--dim);line-height:1.3}
+#title{flex:1 1 200px}
+#tools{display:flex;flex-wrap:wrap;gap:8px}
+#scenes{position:absolute;z-index:5;top:58px;left:12px;width:min(640px,calc(100% - 24px));max-height:calc(100% - 90px);overflow:auto;background:var(--deck);border:1px solid var(--line);border-radius:10px;padding:10px;box-shadow:0 18px 50px #0009}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+#list button{display:block;padding:10px;text-align:left;height:auto}
+#list button[aria-current=true]{background:#ffffff1c}
+#list svg{display:block;width:100%;height:74px;margin-bottom:6px;fill:#8d7863;stroke:none}
+#list b{display:block;font-size:17px;line-height:1.2}
+#list span{color:var(--dim);font-size:14px;line-height:1.3;display:block}
+#own{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;color:var(--dim);font-size:14px}
+#own button{color:var(--ink);border:1px solid var(--line);font-size:16px}
+</style>
+<header id="top">
+  <div id="title"><button id="scene" aria-expanded="false" aria-controls="scenes"><h1 id="name">Bat swarm replay</h1><svg viewBox="0 0 14 9" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 1l6 6 6-6"/></svg></button>
+    <div id="about">Loading the runs</div></div>
+  <div id="tools">
+    <div class="group" id="show" role="group" aria-label="Which run"></div>
+    <div class="group" id="camera" role="group" aria-label="Camera"></div>
+    <div class="group"><button id="paths" aria-pressed="false"><i>Whole </i>paths</button></div>
+  </div>
+</header>
+<div id="scenes" hidden>
+  <div id="list"></div>
+  <div id="own"><button id="open">Open runs</button><span>Files from SCRIPT_Soundscape_View.py, or drop them on the page.</span><input id="file" type="file" accept=".json" multiple hidden></div>
+</div>
+
+<style>
+main{position:relative;overflow:hidden;touch-action:none}
+canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+canvas#view:active{cursor:grabbing}
+.pane{position:absolute;pointer-events:none;overflow:hidden}
+.pane+.pane.right{border-left:1px solid var(--line)}
+.pane+.pane.below{border-top:1px solid var(--line)}
+.pane::before{content:"";position:absolute;left:0;top:0;width:min(430px,100%);height:120px;background:radial-gradient(120% 100% at 0 0,#120d0bd9 20%,#120d0b00 78%)}
+.head{position:absolute;left:18px;top:10px}
+.head b{font-size:20px;line-height:1.2;display:block}
+.head dl{margin:4px 0 0;display:flex;gap:16px}
+.head dl div{display:flex;flex-direction:column-reverse}
+.head dd{margin:0;font:700 24px/1 "Sofia Sans Condensed","Sofia Sans",sans-serif;font-variant-numeric:tabular-nums}
+.head dt{color:#dccdb8;font-size:14px;line-height:1.3}
+.tag{position:absolute;left:0;top:0;font-size:14px;font-weight:700;white-space:nowrap;text-shadow:0 0 4px #000,0 0 4px #000}
+.tag::before{content:"";position:absolute;left:-34px;top:-3px;width:26px;height:26px;border:2px solid var(--ink);border-radius:50%}
+#bat{position:absolute;right:12px;bottom:12px;width:272px;background:#282019f2;border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px}
+#bat header{display:flex;align-items:center;justify-content:space-between}
+#bat h2{margin:0;font-size:18px;line-height:1.1}
+#bat header div{display:flex}
+#bat header button{padding:0 9px}
+#bat p{margin:2px 0 8px;font-size:16px;line-height:1.35;min-height:4.05em}
+#ears{display:block;width:100%;height:150px}
+#from{display:grid;grid-template-columns:auto 1fr 36px;gap:3px 8px;font-size:14px;line-height:1.3;margin-top:3px;align-items:center}
+#bat h3{margin:8px 0 0;font-size:14px;line-height:1.3}
+#from i{display:block;height:8px;background:var(--dim);border-radius:2px}
+#from em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+#hint{position:absolute;right:18px;bottom:10px;color:#dccdb8;font-size:14px;text-shadow:0 1px 6px #000;text-align:right;pointer-events:none}
+#fail{position:absolute;inset:0;display:grid;place-content:center;padding:24px;text-align:center;max-width:52ch;margin:auto}
+@media(max-width:640px){#title{flex-basis:100%}.head dt i{display:none}.head dl{gap:12px}#bat #does{min-height:2.7em}#bat{max-height:64%;overflow:auto;padding:8px 12px}#top{padding:6px 12px 8px;gap:4px 12px}#top h1{font-size:25px}#about{display:none}#tools button{padding:0 9px}#hint{display:none}.head{left:12px}.head b{font-size:17px}.head dd{font-size:20px}#bat{width:auto;left:8px;right:8px;bottom:8px}#ears{height:104px}}
+.head dt{white-space:nowrap}.head dt i{font-style:normal}
+</style>
+<main id="stage">
+  <canvas id="view" aria-label="3D view of the swarm" tabindex="0"></canvas>
+  <div id="panes"></div>
+  <div id="hint">Drag to turn, scroll to zoom, click a bat</div>
+  <section id="bat" hidden aria-label="What this bat hears">
+    <header><h2 id="who"></h2><div><button id="before" aria-label="Previous bat">‹</button><button id="after" aria-label="Next bat">›</button><button id="close" aria-label="Close">×</button></div></header>
+    <p id="does"></p>
+    <canvas id="ears"></canvas>
+    <h3>Where the loudness comes from</h3>
+    <div id="from"></div>
+  </section>
+  <div id="fail" hidden></div>
+</main>
+
+<style>
+footer{background:var(--deck);display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;padding:10px 18px 12px;align-items:center}
+#play{width:60px;height:60px;border-radius:50%;background:var(--ink);color:#1d1714;display:grid;place-items:center;padding:0}
+#play:hover{background:#fff}
+#play svg{width:26px;height:26px;fill:currentColor}
+#left{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center}
+#clock{font:700 26px/1 "Sofia Sans Condensed","Sofia Sans",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#clock span{font:400 14px/1.2 "Sofia Sans",sans-serif;color:var(--dim);display:block;margin-top:3px}
+#steps{display:flex;margin-left:-8px}
+#steps button{padding:0 9px}
+#steps svg{width:18px;height:18px;fill:currentColor;display:block}
+#speed{grid-column:1/-1}
+#speed button{padding:0 10px}
+#line{position:relative}
+#chart{display:block;width:100%;height:112px;cursor:ew-resize;touch-action:none}
+#key{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 20px;color:var(--dim);font-size:14px}
+#key span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px;vertical-align:-1px;background:var(--c)}
+#cue{color:var(--ink);margin-left:auto;font-weight:700}
+#key .ring::before{background:none;border:2px solid var(--c)}
+@media(max-width:760px){footer{grid-template-columns:minmax(0,1fr);padding:8px 12px 10px}#left{grid-template-columns:auto 1fr auto;order:2}#speed{grid-column:auto}#play{width:52px;height:52px}#chart{height:88px}#line{order:1}#key{order:3;gap:0 14px}}
+@media(max-width:560px){#left{grid-template-columns:auto 1fr}#speed{grid-column:1/-1;justify-self:start}#left>div:nth-child(2){display:flex;gap:18px;align-items:center}}
+@media(max-height:620px){#chart{height:84px}#key{display:none}}
+</style>
+<footer>
+  <div id="left">
+    <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="icon" d="M6 3l15 9-15 9z"/></svg></button>
+    <div><div id="clock">0.00 s</div>
+      <div id="steps"><button id="start" aria-label="Back to the start"><svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zM21 4v16L8 12z"/></svg></button><button id="back" aria-label="One step back"><svg viewBox="0 0 24 24"><path d="M16 4v16L5 12z"/></svg></button><button id="next" aria-label="One step forward"><svg viewBox="0 0 24 24"><path d="M8 4v16l11-8z"/></svg></button></div></div>
+    <div class="group" id="speed" role="group" aria-label="Speed"></div>
+  </div>
+  <div id="line"><canvas id="chart" role="slider" tabindex="0" aria-label="Time in the run" aria-valuemin="0"></canvas></div>
+  <div id="key"><span style="--c:var(--quiet)">Quiet: too far from the others</span><span style="--c:var(--calm)">Comfortable</span><span style="--c:var(--loud)">Loud: too close to bats or rock</span><span class="ring" style="--c:var(--hit)">Hits the rock</span><b id="cue" hidden></b></div>
+</footer>
+
+<script type="application/json" id="runs">/*RUNS*/</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+{
+"use strict";
+const $ = id => document.getElementById(id);
+const REAL_MEAN = 0.69;          // m, nearest bat on average: Weesner et al. 2023
+const SOUND = 343;               // m/s
+const HIT_GAP = 5;               // steps; hits of one bat closer together than this count once
+const SPEEDS = [[1, "Real speed"], [.5, "1/2"], [.25, "1/4"], [.1, "1/10"], [.025, "1/40"]];
+const CAMERAS = [["all", "Overview"], ["swarm", "<i>Follow </i>swarm"], ["ride", "<i>Ride a </i>bat"]];
+const RULES = {none: "Without cohesion", cohesion: "With cohesion", memory: "Cohesion with memory", old: "Earlier cohesion rule"};
+const SCENES = {
+  emergence: ["Leaving the cave", "A 30 m cave that opens into the night. Does the group stay together outside?", "swarm"],
+  open_3d: ["Open air", "No walls and no ceiling: the bats hear almost only each other.", "swarm"],
+  big_cave: ["Big cave", "45 m long, 15 m wide and 10 m high, so there is room for a group.", "all"],
+  branched_updown: ["Branched cave", "One exit climbs 2.5 m, the other drops 2.5 m.", "all"],
+  curved: ["Curved cave", "A 5 m wide corridor, 2 m high, with two bends.", "all"],
+  urban_pillars: ["Street with pillars", "A 7 m wide street with a pillar every 4 m.", "all"]};
+const COLOR = {quiet: [.345, .667, 1], calm: [.965, .925, .859], loud: [1, .44, .2]};
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
+const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const lead = arena => SCENES[arena] || [arena.replace(/_/g, " ").replace(/^./, c => c.toUpperCase()), "", "all"];
+
+// ---------------------------------------------------------------- data
+const scenes = [];               // {title, about, file | replay}
+let scene, runs = [], total = 1, time = 0, playing = false, speed = .5, mode = "all", show = "both", picked = null, paths = false;
+
+async function unpack(text, Type) {
+  const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Type(await new Response(stream).arrayBuffer());
+}
+async function readRun(raw, replay) {
+  const rows = raw.steps.reduce((a, b) => a + b, 0), [numbers, bytes, turn] = await Promise.all(
+    [unpack(raw.numbers, Int16Array), unpack(raw.bytes, Uint8Array), unpack(raw.turn, Int8Array)]);
+  const run = {rule: raw.rule, name: RULES[raw.rule] || raw.rule, ids: raw.bats, steps: raw.steps, n: raw.bats.length, rows, first: [], col: {}};
+  replay.columns.forEach(([name, factor], i) => { run.col[name] = Float32Array.from(numbers.subarray(i * rows, (i + 1) * rows), v => v / factor); });
+  run.hit = bytes.subarray(0, rows);
+  run.share = i => bytes.subarray((i + 1) * rows, (i + 2) * rows);
+  run.u = turn.subarray(0, rows); run.v = turn.subarray(rows, 2 * rows);
+  let at = 0; for (const s of raw.steps) { run.first.push(at); at += s; }
+  const gone = new Set(raw.left); run.gone = raw.bats.map(id => gone.has(id));
+  run.length = Math.max(...raw.steps);
+  // loudness -> colour, the same scale for every rule
+  const [q0, q1, l0, l1] = replay.edges, {left, right} = run.col;
+  run.level = left.map((v, i) => Math.max(v, right[i]));
+  run.color = new Float32Array(rows * 3);
+  for (let i = 0; i < rows; i++) {
+    const q = 1 - clamp((run.level[i] - q0) / (q1 - q0), 0, 1), l = clamp((run.level[i] - l0) / (l1 - l0), 0, 1);
+    for (let k = 0; k < 3; k++) run.color[i * 3 + k] = COLOR.calm[k] * (1 - q - l) + COLOR.quiet[k] * q + COLOR.loud[k] * l;
+  }
+  // hits: the first of a series
+  run.hits = [];
+  for (let b = 0; b < run.n; b++) for (let s = 0, last = -99; s < run.steps[b]; s++) {
+    const i = run.first[b] + s;
+    if (run.hit[i]) { if (s - last >= HIT_GAP) run.hits.push({s, i}); last = s; }
+  }
+  run.hits.sort((a, b) => a.s - b.s);
+  // nearest bat, average over the bats that are still inside
+  const {x, y, z} = run.col; run.near = [];
+  for (let s = 0; s < run.length; s++) {
+    const on = []; for (let b = 0; b < run.n; b++) if (s < run.steps[b]) on.push(run.first[b] + s);
+    let sum = 0;
+    for (const i of on) { let best = 1e9; for (const j of on) if (i !== j) best = Math.min(best, (x[i]-x[j])**2 + (y[i]-y[j])**2 + (z[i]-z[j])**2); sum += Math.sqrt(best); }
+    run.near.push(on.length > 1 ? sum / on.length : NaN);
+  }
+  return run;
+}
+
+// position of a bat at any time: smooth between the steps, straight into a hit
+const P = [0, 0, 0];
+function place(run, b, t, out = P) {
+  const f = run.first[b], n = run.steps[b], c = run.col;
+  if (t > n - 1) {           // it left: fly on for a moment
+    const i = f + n - 1, d = run.gone[b] ? Math.min(t - n + 1, 12) * .36 : 0, h = c.heading[i] * Math.PI / 180, g = c.gamma[i] * Math.PI / 180;
+    out[0] = c.x[i] + d * Math.cos(h) * Math.cos(g); out[1] = c.y[i] + d * Math.sin(h) * Math.cos(g); out[2] = c.z[i] + d * Math.sin(g);
+    return out;
+  }
+  t = Math.max(t, 0);
+  const s = Math.floor(t), u = t - s, i1 = f + s, i2 = f + Math.min(s + 1, n - 1), i0 = f + Math.max(s - 1, 0), i3 = f + Math.min(s + 2, n - 1);
+  const flat = run.hit[i1] || run.hit[i2] || run.hit[i3];
+  let k = 0;
+  for (const a of [c.x, c.y, c.z]) out[k++] = flat ? mix(a[i1], a[i2], u) :
+    .5 * (2 * a[i1] + (a[i2] - a[i0]) * u + (2 * a[i0] - 5 * a[i1] + 4 * a[i2] - a[i3]) * u * u + (3 * a[i1] - a[i0] - 3 * a[i2] + a[i3]) * u * u * u);
+  return out;
+}
+function angle(run, b, t, name) {
+  const n = run.steps[b], f = run.first[b], a = run.col[name];
+  t = clamp(t, 0, n - 1); const s = Math.floor(t), v = a[f + s], w = a[f + Math.min(s + 1, n - 1)];
+  return (v + (((w - v + 540) % 360) - 180) * (t - s)) * Math.PI / 180;
+}
+const row = (run, b, t) => run.first[b] + clamp(Math.floor(t + 1e-6), 0, run.steps[b] - 1);
+const life = (run, b, t) => t <= run.steps[b] - 1 ? 1 : run.gone[b] ? clamp(1 - (t - run.steps[b] + 1) / 12, 0, 1) : 1;
+
+// ---------------------------------------------------------------- 3D
+if (!window.THREE) throw fail("The 3D library did not load. Check the internet connection and reload the page.");
+const T = THREE; T.Object3D.DEFAULT_UP.set(0, 0, 1); T.ColorManagement.enabled = false;
+const MAX = 64, TRAIL = 46;
+let gl;
+try { gl = new T.WebGLRenderer({canvas: $("view"), antialias: true, powerPreference: "high-performance"}); }
+catch (e) { throw fail("This browser has no 3D graphics (WebGL). Try Chrome, Edge or Firefox with hardware acceleration on."); }
+function fail(text) { $("fail").hidden = false; $("fail").textContent = text; $("about").textContent = ""; return new Error(text); }
+gl.outputColorSpace = T.LinearSRGBColorSpace; gl.autoClear = false;
+let ratio = Math.min(devicePixelRatio || 1, 1.75);
+const world = new T.Scene(), shape = new T.Group(), eye = new T.PerspectiveCamera(42, 1, .04, 900);
+world.add(shape);
+
+const lamp = {bats: {value: Array.from({length: MAX}, () => new T.Vector4())}, glow: {value: Array.from({length: MAX}, () => new T.Vector3())},
+  count: {value: 0}, call: {value: new T.Vector4()}, callOn: {value: 0}, eye: {value: new T.Vector3()}, middle: {value: new T.Vector3()}};
+const haze = `vec3 haze(vec3 v){ float w = .5 + .5*dot(normalize(v.xy + 1e-5), vec2(.94,.34)); vec3 low = mix(vec3(.22,.18,.215), vec3(.66,.43,.32), w*w*.85); return mix(low, vec3(.165,.13,.118), smoothstep(0.,-.3,v.z)); }`;
+const rockCode = "precision highp float;" + haze + `
+  varying vec3 p; varying vec3 nn; varying float cut;
+  uniform vec4 bats[${MAX}]; uniform vec3 glow[${MAX}]; uniform int count; uniform vec4 call; uniform float callOn; uniform vec3 eye, middle;
+  uniform vec3 stone; uniform float grid, fade, reach;
+  float h(vec3 q){ q = fract(q * vec3(.1031,.1030,.0973)); q += dot(q, q.yxz + 33.33); return fract((q.x + q.y) * q.z); }
+  float noise(vec3 q){ vec3 i = floor(q), f = fract(q); f = f*f*(3.-2.*f);
+    return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+               mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
+  float relief(vec3 q){ return noise(q*1.3)*.62 + noise(q*4.3)*.2; }
+  void main(){
+    float d = distance(p, eye), rough = noise(p*1.1)*.55 + noise(p*3.1)*.3 + noise(p*8.7)*.15*smoothstep(40.,8.,d);
+    vec3 n = normalize(nn);
+    if (cut > .5 && d < 13. + 2.*h(floor(gl_FragCoord.xyy))) discard;
+    if (d < 60.) { float o = relief(p), s = .03 + d*.002; vec3 g = vec3(relief(p+vec3(s,0,0)), relief(p+vec3(0,s,0)), relief(p+vec3(0,0,s))) - o; g /= s;
+      n = normalize(n - .34*smoothstep(60.,8.,d)*(g - dot(g,n)*n)); }
+    float strata = smoothstep(.25,.75, noise(vec3(p.xy*.18, p.z*4.2 + noise(p*.7)*1.6)));
+    vec3 base = stone * (.62 + .5*rough) * mix(.8, 1.12, strata * (1. - abs(nn.z)));
+    float sky = .5 + .5*n.z, side = max(dot(n, normalize(vec3(-.45,-.6,.66))), 0.);
+    vec3 light = vec3(.27,.25,.25) + .24*sky*vec3(.82,.87,1.) + .62*side*vec3(1.,.92,.8);
+    vec3 lit = vec3(0.);
+    for (int i = 0; i < ${MAX}; i++) { if (i >= count) break;
+      vec3 v = bats[i].xyz - p; float q = dot(v, v); lit += glow[i] * bats[i].w * (.35 + .65*max(dot(n, v*inversesqrt(q+.01)), 0.)) * .8 / (1. + .7*q); }
+    float full = max(lit.r, max(lit.g, lit.b)); light += lit * 1.15 / (1. + full*.95);
+    vec3 c = base * light;
+    if (grid > 0. && nn.z > .5) { vec2 w = p.xy/grid, a = abs(fract(w-.5)-.5)/fwidth(w); c += vec3(.95,.85,.7)*.055*(1.-min(min(a.x,a.y),1.))*smoothstep(90.,20.,d); }
+    if (callOn > 0.) { float r = distance(p, call.xyz), b = (r - call.w)/.22; c += vec3(1.,.95,.85)*callOn*exp(-b*b)*1.5/(1.+.32*r); }
+    c = mix(c, vec3(.83,.72,.58)*(.55+.28*rough), cut);
+    if (fade > 0.) c = mix(c, haze(normalize(p - eye)), smoothstep(reach*.18, reach, distance(p.xy, middle.xy)));
+    gl_FragColor = vec4(pow(clamp(c,0.,1.), vec3(.92)), 1.);
+  }`;
+function rock(stone, grid, extra = {}) {
+  return new T.ShaderMaterial({uniforms: {...lamp, stone: {value: new T.Vector3(...stone)}, grid: {value: grid}, fade: {value: 0}, reach: {value: 100}, ...extra},
+    vertexShader: "attribute float edge; varying vec3 p; varying vec3 nn; varying float cut; void main(){ p = position; nn = normal; cut = edge; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: rockCode, side: T.FrontSide});
+}
+const sky = new T.Mesh(new T.SphereGeometry(400, 48, 32), new T.ShaderMaterial({side: T.BackSide, depthWrite: false, depthTest: false,
+  uniforms: {open: {value: 0}}, vertexShader: "varying vec3 d; void main(){ d = position; vec4 q = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = q; }",
+  fragmentShader: haze + `varying vec3 d; uniform float open; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3,289.1)))*43758.5); }
+  void main(){ vec3 n = normalize(d); float e = n.z, w = .5 + .5*dot(normalize(n.xy + 1e-5), vec2(.94,.34));
+    vec3 cave = mix(vec3(.235,.185,.155), vec3(.115,.09,.078), smoothstep(-1.,.1,e));
+    vec3 dusk = mix(vec3(.22,.18,.215), vec3(.085,.10,.175), smoothstep(0.,.35,e));
+    dusk = mix(dusk, vec3(.66,.43,.32), exp(-max(e,0.)*9.)*w*w*.85); 
+    vec2 g = vec2(atan(n.y,n.x)*90., asin(clamp(n.z,-1.,1.))*90.); float s = h(floor(g)); vec2 f = fract(g)-.5;
+    dusk += step(.9925,s)*smoothstep(.22,.0,length(f))*.55*smoothstep(.12,.5,e);
+    if (e < 0.) dusk = haze(n); gl_FragColor = vec4(mix(cave, dusk, open), 1.); }`}));
+sky.frustumCulled = false; sky.renderOrder = -10; world.add(sky);
+
+function mesh(points, normals, edges, material) {
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(points, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
+  g.setAttribute("edge", new T.Float32BufferAttribute(edges, 1));
+  const m = new T.Mesh(g, material); m.frustumCulled = false; shape.add(m); return m;
+}
+function buildShape(s) {
+  for (const m of [...shape.children]) { m.geometry.dispose(); m.material.dispose(); shape.remove(m); }
+  const H = s.height / 2, pos = [], nor = [], cut = [];
+  const tri = (a, b, c, n, e = 0) => { pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) { nor.push(...n); cut.push(e); } };
+  const corner = (i, up) => [s.corners[i][0], s.corners[i][1], s.middle[i] + up * H];
+  for (const [a, b, c] of s.triangles) { tri(corner(a,-1), corner(b,-1), corner(c,-1), [0,0,1]); tri(corner(a,1), corner(c,1), corner(b,1), [0,0,-1]); }
+  s.rings.forEach((ring, k) => {
+    const n = ring.length, mid = s.ring_middle[k];
+    let area = 0; for (let i = 0; i < n; i++) { const a = ring[i], b = ring[(i+1)%n]; area += a[0]*b[1] - b[0]*a[1]; }
+    const inward = (area > 0 ? 1 : -1) * (k ? -1 : 1);           // free space lies left of the ring if 1
+    const normal = i => { const a = ring[(i+n)%n], b = ring[(i+1+n)%n], l = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return [-(b[1]-a[1])/l*inward, (b[0]-a[0])/l*inward]; };
+    const soft = ring.map((_, i) => { const a = normal(i-1), b = normal(i), l = Math.hypot(a[0]+b[0], a[1]+b[1]) || 1; return [(a[0]+b[0])/l, (a[1]+b[1])/l]; });
+    for (let i = 0; i < n; i++) {
+      const j = (i+1)%n, a = ring[i], b = ring[j];
+      if (s.open && k === 0 && a[0] > -.01 && b[0] > -.01) continue;             // the mouth of the cave
+      const A = [a[0],a[1],mid[i]-H], B = [b[0],b[1],mid[j]-H], C = [b[0],b[1],mid[j]+H], D = [a[0],a[1],mid[i]+H], na = [...soft[i],0], nb = [...soft[j],0];
+      const quad = inward > 0 ? [[A,na],[D,na],[C,nb],[A,na],[C,nb],[B,nb]] : [[A,na],[B,nb],[C,nb],[A,na],[C,nb],[D,na]];
+      for (const [q, m] of quad) { pos.push(...q); nor.push(...m); cut.push(0); }
+      const w = Math.min(.28, .12 + s.height * .03), E = [C[0]-soft[j][0]*w, C[1]-soft[j][1]*w, C[2]], F = [D[0]-soft[i][0]*w, D[1]-soft[i][1]*w, D[2]];     // cut edge of the rock
+      if (inward > 0) { tri(D, F, C, [0,0,1], 1); tri(C, F, E, [0,0,1], 1); } else { tri(D, C, F, [0,0,1], 1); tri(C, E, F, [0,0,1], 1); }
+    }
+    if (k) for (const t of T.ShapeUtils.triangulateShape(ring.map(q => new T.Vector2(...q)), [])) {        // top of an obstacle
+      const q = t.map(i => [ring[i][0], ring[i][1], mid[i] + H]); const ccw = (q[1][0]-q[0][0])*(q[2][1]-q[0][1]) - (q[2][0]-q[0][0])*(q[1][1]-q[0][1]) > 0;
+      tri(q[0], ccw ? q[1] : q[2], ccw ? q[2] : q[1], [0,0,1], 1);
+    }
+  });
+  if (pos.length) mesh(pos, nor, cut, rock([.72,.575,.45], 1));
+  if (s.open) {
+    const all = s.open === "all", x0 = all ? -400 : 0, z = -H - (all ? 0 : .001), g = [x0,-400,z, 500,-400,z, 500,400,z, x0,-400,z, 500,400,z, x0,400,z];
+    mesh(g, Array(6).fill([0,0,1]).flat(), Array(6).fill(0), rock([.5,.42,.37], all ? 5 : 2, {fade: {value: 1}, reach: {value: 95}}));
+    if (!all) {                                                   // rock beside the cave, and the cliff around the mouth
+      const z = -H - .03, f = [-400,-400,z, 0,-400,z, 0,400,z, -400,-400,z, 0,400,z, -400,400,z];
+      mesh(f, Array(6).fill([0,0,1]).flat(), Array(6).fill(0), rock([.34,.275,.235], 0, {fade: {value: 1}, reach: {value: 95}}));
+      const w = Math.max(...s.rings[0].map(q => q[1])), top = 26, c = [], quad = (y0, y1, z0, z1) => c.push(0,y0,z0, 0,y1,z0, 0,y1,z1, 0,y0,z0, 0,y1,z1, 0,y0,z1);
+      quad(-75, -w, -H, top); quad(w, 75, -H, top); quad(-w, w, H, top);
+      mesh(c, Array(18).fill([1,0,0]).flat(), Array(18).fill(0), rock([.68,.53,.43], 0, {fade: {value: 1}, reach: {value: 70}}));
+    }
+  }
+  if (s.exits) for (const e of s.exits) {
+    const flat = new T.ShapeGeometry(new T.Shape(e.map(q => new T.Vector2(...q))));
+    const m = new T.Mesh(flat, new T.MeshBasicMaterial({color: 0xf3e9da, transparent: true, opacity: .13, depthWrite: false}));
+    const at = e[0]; let best = 1e9; s.corners.forEach((c, i) => { const d = Math.hypot(c[0]-at[0], c[1]-at[1]); if (d < best) { best = d; m.position.z = s.middle[i] - H + .03; } });
+    shape.add(m);
+  }
+}
+
+// bats
+const wing = [[.034,.008,0],[.05,.062,.006],[.012,.15,0],[-.022,.118,0],[-.008,.088,0],[-.046,.066,0],[-.02,.04,0],[-.05,.01,0]];
+const batShape = (() => {
+  const p = [], add = (...v) => v.forEach(q => p.push(...q));
+  for (const m of [1, -1]) {
+    const w = wing.map(q => [q[0], q[1]*m, q[2]]);
+    for (const [a,b,c] of [[0,1,7],[1,6,7],[1,5,6],[1,4,5],[1,3,4],[1,2,3]]) add(w[a], w[b], w[c]);
+    add([.052,.004*m,.008], [.072,.015*m,.026], [.044,.017*m,.01]);
+  }
+  const nose = [.078,0,0], tail = [-.062,0,0], ring = [[.02,.017,0],[.02,0,.017],[.02,-.017,0],[.02,0,-.015]];
+  ring.forEach((a, i) => { const b = ring[(i+1)%4]; add(nose, a, b); add(tail, b, a); });
+  const g = new T.InstancedBufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+  g.setAttribute("spot", new T.InstancedBufferAttribute(new Float32Array(MAX*4), 4)); g.setAttribute("turn", new T.InstancedBufferAttribute(new Float32Array(MAX*4), 4));
+  g.setAttribute("tint", new T.InstancedBufferAttribute(new Float32Array(MAX*4), 4)); return g;
+})();
+const bats = new T.Mesh(batShape, new T.ShaderMaterial({side: T.DoubleSide, vertexShader: `
+  attribute vec4 spot, turn, tint; varying vec4 c; varying float w; varying vec3 q;
+  void main(){ vec3 p = position; float s = abs(p.y); float a = turn.w * smoothstep(.0,.15,s) ; float bend = a*(.75+.5*s/.15);
+    p.z += sin(bend)*s; p.y *= cos(bend); p.x -= .012*cos(turn.w)*s/.15;
+    float r = turn.z; p.yz = vec2(p.y*cos(r) - p.z*sin(r), p.y*sin(r) + p.z*cos(r));
+    float g = turn.y; p.xz = vec2(p.x*cos(g) - p.z*sin(g), p.x*sin(g) + p.z*cos(g));
+    float h = turn.x; p.xy = vec2(p.x*cos(h) - p.y*sin(h), p.x*sin(h) + p.y*cos(h));
+    p = p*spot.w + spot.xyz; q = p; c = tint; w = s/.15; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+  fragmentShader: `varying vec4 c; varying float w; varying vec3 q; void main(){ vec3 n = normalize(cross(dFdx(q), dFdy(q))); float l = .62 + .38*abs(n.z);
+    vec3 k = mix(c.rgb*.5, c.rgb, smoothstep(.02,.35,w)); if (c.a < .02) discard; gl_FragColor = vec4(k*l*mix(.35,1.,c.a), 1.); }`}));
+bats.frustumCulled = false; world.add(bats);
+
+function dots(n, code, size) {                                       // round marks that face the camera
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(n*3), 3)); g.setAttribute("tint", new T.BufferAttribute(new Float32Array(n*4), 4));
+  const m = new T.Points(g, new T.ShaderMaterial({transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: {tall: {value: 700}},
+    vertexShader: `attribute vec4 tint; varying vec4 c; uniform float tall; void main(){ c = tint; vec4 e = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * e; ${size} }`,
+    fragmentShader: `varying vec4 c; void main(){ float r = length(gl_PointCoord - .5)*2.; if (r > 1.) discard; ${code} }`}));
+  m.frustumCulled = false; world.add(m); return m;
+}
+const halo = dots(MAX, "gl_FragColor = vec4(c.rgb * c.a * pow(1.-r, 2.4) * .42, 1.);", "gl_PointSize = clamp(tall*.62/-e.z, 13., 190.);");
+const burst = dots(48, "float k = exp(-pow((r-.82)/.1, 2.)) + .35*exp(-pow((r-.55)/.1, 2.)); gl_FragColor = vec4(vec3(1.,.2,.33)*k*c.a, 1.);", "gl_PointSize = clamp(tall*1.5*tint.r/-e.z, 16.*(.4+tint.r), 260.);");
+
+const trail = (() => {
+  const g = new T.BufferGeometry(), n = MAX*TRAIL*2, index = [];
+  g.setAttribute("position", new T.BufferAttribute(new Float32Array(n*3), 3)); g.setAttribute("tint", new T.BufferAttribute(new Float32Array(n*4), 4));
+  for (let b = 0; b < MAX; b++) for (let i = 0; i < TRAIL-1; i++) { const k = (b*TRAIL + i)*2; index.push(k,k+1,k+2, k+1,k+3,k+2); }
+  g.setIndex(index);
+  const m = new T.Mesh(g, new T.ShaderMaterial({transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+    vertexShader: "attribute vec4 tint; varying vec4 c; void main(){ c = tint; gl_Position = projectionMatrix * viewMatrix * vec4(position,1.); }",
+    fragmentShader: "varying vec4 c; void main(){ gl_FragColor = vec4(c.rgb*c.a, 1.); }"}));
+  m.frustumCulled = false; world.add(m); return m;
+})();
+function wholePaths(run) {
+  if (run.lines) return run.lines;
+  const p = [], c = [], {x, y, z} = run.col;
+  for (let b = 0; b < run.n; b++) for (let i = run.first[b] + 1; i < run.first[b] + run.steps[b]; i++) for (const j of [i-1, i]) {
+    p.push(x[j], y[j], z[j]); c.push(run.color[j*3], run.color[j*3+1], run.color[j*3+2]); }
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("color", new T.Float32BufferAttribute(c, 3));
+  run.lines = new T.LineSegments(g, new T.LineBasicMaterial({vertexColors: true, transparent: true, opacity: .42, depthWrite: false}));
+  run.lines.frustumCulled = false; world.add(run.lines); return run.lines;
+}
+
+// ---------------------------------------------------------------- camera
+const orbit = {az: -1.9, el: .85, zoom: 1, pan: [0, 0, 0], look: 0, tilt: 0};
+let box, shift = 1, before = null;                                   // shift: 0..1 while the camera changes over
+function bounds() {
+  const s = scene.shape, xs = [], ys = [], zs = [];
+  if (s.rings.length && !s.open) { s.rings[0].forEach((q, i) => { xs.push(q[0]); ys.push(q[1]); zs.push(s.ring_middle[0][i] - s.height/2, s.ring_middle[0][i] + s.height/2); }); }
+  else {                                                             // open space: where the bats of all runs get to, without the farthest
+    for (const r of runs) for (let i = 0; i < r.rows; i += 7) { xs.push(r.col.x[i]); ys.push(r.col.y[i]); zs.push(r.col.z[i]); }
+    for (const a of [xs, ys, zs]) { a.sort((p, q) => p - q); const n = a.length; a.splice(Math.floor(n*.97)); a.splice(0, Math.floor(n*.03)); }
+    if (s.rings.length) xs.push(-30.5);
+  }
+  const span = a => a.reduce((m, v) => [Math.min(m[0], v), Math.max(m[1], v)], [1e9, -1e9]);
+  return [span(xs), span(ys), span(zs)];
+}
+function fit(aspect, az, el, fov) {                                  // distance from which the whole box is visible
+  const c = box.map(b => (b[0]+b[1])/2), d = [Math.cos(el)*Math.cos(az), Math.cos(el)*Math.sin(az), Math.sin(el)], r = [-Math.sin(az), Math.cos(az), 0],
+    u = [-Math.sin(el)*Math.cos(az), -Math.sin(el)*Math.sin(az), Math.cos(el)], v = Math.tan(fov*Math.PI/360)*.99; let best = 2;
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  for (const x of box[0]) for (const y of box[1]) for (const z of box[2]) { const q = [x-c[0], y-c[1], z-c[2]];
+    best = Math.max(best, dot(q, d) + Math.abs(dot(q, r))/(v*aspect), dot(q, d) + Math.abs(dot(q, u))/v); }
+  return best;
+}
+const median = a => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+function middle(run, t) {
+  const p = [[], [], []]; let any = false;
+  for (let b = 0; b < run.n; b++) if (t <= run.steps[b] - 1 + 2) { any = true; place(run, b, t).forEach((v, k) => p[k].push(v)); }
+  return any ? (run.last = p.map(median)) : run.last || box.map(b => (b[0]+b[1])/2);
+}
+function smoothMiddle(run, t) {                                      // average over 0.4 s, so the camera does not jump
+  const m = [0,0,0]; for (let i = -2; i <= 2; i++) middle(run, clamp(t + i*2.5, 0, run.length)).forEach((v, k) => m[k] += v/5); return m;
+}
+function aim(run, aspect, how) {
+  if (how === "ride") {
+    const b = Math.max(0, run.ids.indexOf(picked ?? run.ids[0])), a = [0,0,0], c = [0,0,0];
+    const at = place(run, b, time, [0,0,0]); place(run, b, time - 9, a); place(run, b, Math.min(time + 3, run.steps[b] - 1), c);
+    if (time < 6) { const h = angle(run, b, 0, "heading"); a[0] = c[0] - Math.cos(h); a[1] = c[1] - Math.sin(h); a[2] = c[2]; }
+    const f = [c[0]-a[0], c[1]-a[1], c[2]-a[2]], l = Math.hypot(...f);
+    if (l > .15) run.way = f.map(v => v/l);
+    const w = run.way || [1,0,0];
+    return {at: [at[0]+w[0]*.7, at[1]+w[1]*.7, at[2]+w[2]*.7+.05], az: Math.atan2(-w[1], -w[0]) + orbit.look, el: clamp(.2 - Math.asin(w[2])*.6 + orbit.tilt, -.3, 1.4), d: 1.75*orbit.zoom, fov: 68};
+  }
+  const d = fit(aspect, orbit.az, orbit.el, 42);
+  if (how === "swarm") { const m = smoothMiddle(run, time); return {at: m.map((v, k) => v + orbit.pan[k]), az: orbit.az, el: orbit.el, d: clamp(13/Math.min(1, aspect*.8), 9, 26)*orbit.zoom, fov: 42}; }
+  return {at: box.map((b, k) => (b[0]+b[1])/2 + orbit.pan[k]), az: orbit.az, el: orbit.el, d: d*orbit.zoom, fov: 42};
+}
+function setCamera(run, pane) {
+  let c = aim(run, pane.w/pane.h, mode);
+  if (shift < 1 && before) {
+    const o = aim(run, pane.w/pane.h, before), k = shift*shift*(3-2*shift), da = ((c.az-o.az+3*Math.PI) % (2*Math.PI)) - Math.PI;
+    c = {at: c.at.map((v, i) => mix(o.at[i], v, k)), az: o.az + da*k, el: mix(o.el, c.el, k), d: Math.exp(mix(Math.log(o.d), Math.log(c.d), k)), fov: mix(o.fov, c.fov, k)};
+  }
+  eye.position.set(c.at[0] + c.d*Math.cos(c.el)*Math.cos(c.az), c.at[1] + c.d*Math.cos(c.el)*Math.sin(c.az), c.at[2] + c.d*Math.sin(c.el));
+  const s = scene.shape; if (s.open === "all") eye.position.z = Math.max(eye.position.z, -s.height/2 + .3);
+  eye.up.set(0, 0, 1); eye.lookAt(...c.at); eye.fov = c.fov; eye.aspect = pane.w/pane.h; eye.updateProjectionMatrix(); eye.updateMatrixWorld();
+  lamp.eye.value.copy(eye.position); lamp.middle.value.set(...c.at); for (const m of shape.children) if (m.material.uniforms?.fade?.value) m.material.uniforms.reach.value = Math.max(95, c.d*1.7);
+}
+function go(next) { if (next === mode) return; if (next === "ride" && picked === null) pick(centralBat()); before = mode; mode = next; shift = still ? 1 : 0; orbit.zoom = 1; orbit.pan = [0,0,0]; orbit.look = orbit.tilt = 0; press("camera", mode); layout(); dirty = true; }
+function centralBat() {                                              // the bat nearest to the middle of the last visible run
+  const run = visible().at(-1), m = middle(run, time); let best = 1e9, id = run.ids[0];
+  for (let b = 0; b < run.n; b++) if (time <= run.steps[b] - 1) { const p = place(run, b, time), d = Math.hypot(p[0]-m[0], p[1]-m[1], p[2]-m[2]); if (d < best) { best = d; id = run.ids[b]; } }
+  return id;
+}
+
+// ---------------------------------------------------------------- drawing
+let panes = [], dirty = true;
+const visible = () => show === "both" ? runs : runs.filter(r => r.rule === show);
+const V = new T.Vector3();
+function layout() {
+  const stage = $("stage"), W = stage.clientWidth, Hh = stage.clientHeight, list = visible(), n = list.length;
+  gl.setPixelRatio(ratio); gl.setSize(W, Hh, false);
+  let side = W >= Hh;
+  if (box && mode === "all" && n > 1) side = Hh/fit(W/n/Hh, orbit.az, orbit.el, 42) >= Hh/n/fit(W/(Hh/n), orbit.az, orbit.el, 42);
+  else if (n > 1) side = W/n/Hh > .55;
+  panes = list.map((run, i) => side ? {run, x: W*i/n, y: 0, w: W/n, h: Hh} : {run, x: 0, y: Hh*i/n, w: W, h: Hh/n});
+  $("panes").innerHTML = panes.map((p, i) => `<div class="pane ${side ? "right" : "below"}" style="left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px"><div class="head"><b></b><dl><div><dt>nearest bat<i>, average</i></dt><dd></dd></div><div class="rocky"><dt>rock hits</dt><dd></dd></div><div class="out"><dt>out</dt><dd></dd></div></dl></div><div class="tag" hidden></div></div>`).join("");
+  panes.forEach((p, i) => { p.node = $("panes").children[i]; p.node.querySelector("b").textContent = p.run.name; p.dd = p.node.querySelectorAll("dd"); p.tag = p.node.querySelector(".tag"); p.node.querySelector(".out").hidden = !p.run.gone.some(Boolean); p.node.querySelector(".rocky").hidden = !scene.shape.rings.length; });
+  drawChart(); dirty = true;
+}
+function drawPane(p) {
+  const run = p.run, t = time, spot = batShape.attributes.spot.array, turn = batShape.attributes.turn.array, tint = batShape.attributes.tint.array;
+  setCamera(run, p);
+  const px = p.h / (2*Math.tan(eye.fov*Math.PI/360)), hp = halo.geometry.attributes.position.array, ht = halo.geometry.attributes.tint.array,
+    tp = trail.geometry.attributes.position.array, tt = trail.geometry.attributes.tint.array, n = Math.min(run.n, MAX), q = [0,0,0], a = [0,0,0];
+  tt.fill(0); ht.fill(0);
+  for (let b = 0; b < n; b++) {
+    const alive = life(run, b, t), i = row(run, b, t), j = Math.min(i + 1, run.first[b] + run.steps[b] - 1), u = clamp(t - Math.floor(t), 0, 1);
+    place(run, b, t, q); V.set(...q);
+    const d = Math.max(V.distanceTo(eye.position), .05), size = clamp(17*d/(.3*px), 1, 7) * (alive > 0 ? 1 : 0), col = [0,1,2].map(k => mix(run.color[i*3+k], run.color[j*3+k], u));
+    const h = angle(run, b, t, "heading"), bend = ((angle(run, b, t+2, "heading") - angle(run, b, t-2, "heading") + 9*Math.PI) % (2*Math.PI)) - Math.PI;
+    spot.set([...q, size], b*4); turn.set([h, angle(run, b, t, "gamma"), clamp(-bend/(4*scene.dt)*9/9.81*.7, -.9, .9), Math.sin((t*scene.dt*9 + b*.37)*2*Math.PI)*.75 + .12], b*4); tint.set([...col, alive], b*4);
+    hp.set(q, b*3); ht.set([...col, alive], b*4);
+    lamp.bats.value[b].set(...q, alive); lamp.glow.value[b].set(...col);
+    // trail
+    const width = Math.max(.012, 1.5*d/px), end = run.steps[b] - 1 + (run.gone[b] ? 12 : 0);
+    let last = null;
+    for (let k = 0; k < TRAIL; k++) {
+      const at = Math.min(t, end) - k*.5, o = (b*TRAIL + k)*2; place(run, b, Math.max(at, 0), a);
+      const e = last ? [last[0]-a[0], last[1]-a[1], last[2]-a[2]] : [Math.cos(h), Math.sin(h), 0], c = [eye.position.x-a[0], eye.position.y-a[1], eye.position.z-a[2]];
+      let x = e[1]*c[2]-e[2]*c[1], y = e[2]*c[0]-e[0]*c[2], z = e[0]*c[1]-e[1]*c[0]; const l = Math.hypot(x, y, z) || 1, f = 1 - k/(TRAIL-1), w = width*(.35+.65*f)/l;
+      tp.set([a[0]+x*w, a[1]+y*w, a[2]+z*w, a[0]-x*w, a[1]-y*w, a[2]-z*w], o*3);
+      const r = row(run, b, Math.max(at, 0))*3, s = at < 0 ? 0 : alive*Math.pow(f, 1.6)*.72;
+      for (const m of [0, 4]) { tt[o*4+m] = run.color[r]; tt[o*4+m+1] = run.color[r+1]; tt[o*4+m+2] = run.color[r+2]; tt[o*4+m+3] = s; }
+      last = [...a];
+    }
+  }
+  batShape.instanceCount = n; lamp.count.value = n;
+  // the call of the clicked bat, at the slowest speed
+  const b = picked === null ? -1 : run.ids.indexOf(picked);
+  lamp.callOn.value = speed < .05 && b >= 0 && t <= run.steps[b] - 1 ? 1 : 0;
+  if (lamp.callOn.value) { place(run, b, Math.floor(t), q); lamp.call.value.set(...q, (t - Math.floor(t))*scene.dt*SOUND); lamp.callOn.value = clamp(1.15 - (t - Math.floor(t)), 0, 1); }
+  // hits
+  const bp = burst.geometry.attributes.position.array, bt = burst.geometry.attributes.tint.array; let k = 0;
+  for (const hit of run.hits) { const age = (t - hit.s)/11; if (age >= 0 && age < 1 && k < 48) { bp.set([run.col.x[hit.i], run.col.y[hit.i], run.col.z[hit.i]], k*3); bt.set([.3 + .7*Math.sqrt(age), 0, 0, Math.pow(1-age, 1.3)*1.5], k*4); k++; } }
+  burst.geometry.setDrawRange(0, k); halo.geometry.setDrawRange(0, n);
+  for (const g of [batShape.attributes.spot, batShape.attributes.turn, batShape.attributes.tint, halo.geometry.attributes.position, halo.geometry.attributes.tint, trail.geometry.attributes.position, trail.geometry.attributes.tint, burst.geometry.attributes.position, burst.geometry.attributes.tint]) g.needsUpdate = true;
+  halo.material.uniforms.tall.value = burst.material.uniforms.tall.value = px*ratio;
+  for (const r of runs) if (r.lines) r.lines.visible = false;
+  if (paths) wholePaths(run).visible = true;
+  sky.position.copy(eye.position);
+  const y = $("stage").clientHeight - p.y - p.h; gl.setViewport(p.x, y, p.w, p.h); gl.setScissor(p.x, y, p.w, p.h); gl.setScissorTest(true);
+  gl.clear(); gl.render(world, eye);
+  // words over the picture
+  const s = Math.floor(t + 1e-6), near = run.near[Math.min(s, run.length-1)];
+  p.dd[0].textContent = s >= run.length || !(near < 1e6) ? "none" : near.toFixed(near < 10 ? 2 : 1) + " m";
+  p.dd[1].textContent = run.hits.filter(h => h.s <= t).length;
+  p.dd[2].textContent = run.steps.filter((m, i) => run.gone[i] && m <= t).length + " of " + run.n;
+  p.tag.hidden = true;
+  if (b >= 0 && life(run, b, t) > 0) { place(run, b, t, q); V.set(...q).project(eye); if (V.z < 1 && Math.abs(V.x) < 1 && Math.abs(V.y) < 1) {
+    p.tag.hidden = false; p.tag.textContent = "Bat " + picked; p.tag.style.transform = `translate(${((V.x+1)/2*p.w + 21).toFixed(1)}px,${((1-V.y)/2*p.h - 10).toFixed(1)}px)`; } }
+}
+
+// ---------------------------------------------------------------- timeline with the distance to the nearest bat
+let plot;
+function sized(canvas) {
+  const r = Math.min(devicePixelRatio || 1, 2), w = canvas.clientWidth, h = canvas.clientHeight; canvas.width = w*r; canvas.height = h*r;
+  const c = canvas.getContext("2d"); c.setTransform(r, 0, 0, r, 0, 0); return [c, w, h];
+}
+function drawChart() {
+  if (!runs.length) return;
+  const [c, w, h] = sized($("chart")), list = visible(), L = 40, R = 8, top = 16, base = h - 12 - list.length*8;
+  const values = list.flatMap(r => r.near).filter(v => v < 1e6), lo = Math.log(.3), hi = Math.log(Math.max(3, ...values)*1.1);
+  const X = s => L + (w - L - R)*s/total, Y = v => base - (base - top)*clamp((Math.log(v) - lo)/(hi - lo), 0, 1);
+  plot = {X, L, R, w, h};
+  c.font = '500 13px "Sofia Sans", sans-serif'; c.textBaseline = "middle";
+  c.fillStyle = "#b7a793"; c.fillText("Distance to the nearest bat, average of all bats", L, 6); c.textAlign = "right"; c.fillStyle = "#f3e9da"; if (w > 560) c.fillText("dotted: real bats, 0.69 m", w - R, 6); c.textAlign = "left";
+  let used = 1e9; for (const v of [1, 3, 10, 30]) if (Math.log(v) < hi && used - Y(v) > 12) { used = Y(v); c.fillStyle = "#4b3e33"; c.fillRect(L, Y(v), w - L - R, 1); c.fillStyle = "#b7a793"; c.fillText(v + " m", 0, Y(v)); }
+  c.strokeStyle = "#f3e9da"; c.lineWidth = 1.2; c.setLineDash([2, 4]); c.beginPath(); c.moveTo(L, Y(REAL_MEAN)); c.lineTo(w - R, Y(REAL_MEAN)); c.stroke(); c.setLineDash([]);
+  const said = [[L, 6, c.measureText("Distance to the nearest bat, average of all bats").width]]; if (w > 560) said.push([w - R - 160, 6, 160]);
+  const say = (text, x, y, color, weight = 700) => { c.font = `${weight} 13px "Sofia Sans", sans-serif`; const m = c.measureText(text).width; x = clamp(x, L + 4, w - R - m);
+    for (let i = 0; i < 6 && said.some(o => Math.abs(o[1]-y) < 14 && x < o[0]+o[2]+8 && o[0] < x+m+8); i++) y += y > (top+base)/2 ? -7 : 7;
+    said.push([x, y, m]); c.lineWidth = 4; c.strokeStyle = "#282019"; c.lineJoin = "round"; c.strokeText(text, x, y); c.fillStyle = color; c.fillText(text, x, y); };
+  list.forEach((run, k) => {
+    const main = run.rule !== "none"; c.strokeStyle = main ? "#f3e9da" : "#a08d78"; c.lineWidth = main ? 2.4 : 1.8; c.setLineDash(k > 1 ? [8, 4] : []); c.beginPath();
+    run.near.forEach((v, s) => { if (v < 1e6) s && run.near[s-1] < 1e6 ? c.lineTo(X(s), Y(v)) : c.moveTo(X(s), Y(v)); }); c.stroke(); c.setLineDash([]);
+    const y = base + 9 + k*8; if (!scene.shape.rings.length) return; c.fillStyle = "#4b3e33"; c.fillRect(L, y, X(run.length-1) - L, 1); c.fillStyle = "#ff3d5e"; for (const q of run.hits) c.fillRect(X(q.s) - 1, y - 3, 2.5, 7);
+  });
+  c.fillStyle = "#ff8b9e"; if (scene.shape.rings.length) c.fillText("hits", 0, base + 6 + list.length*4);
+  list.forEach(run => { const s = Math.floor(run.length*.72), y = Y(run.near[s] || 1); say(run.name, X(s), y + (run.rule === "none" ? -11 : 11), run.rule === "none" ? "#c2ae97" : "#f3e9da"); });
+  plot.back = document.createElement("canvas"); plot.back.width = $("chart").width; plot.back.height = $("chart").height; if (plot.back.width) plot.back.getContext("2d").drawImage($("chart"), 0, 0); drawHead();
+}
+function drawHead() {
+  if (!plot || !plot.back.width) return; const c = $("chart").getContext("2d"); c.clearRect(0, 0, plot.w, plot.h); c.drawImage(plot.back, 0, 0, plot.w, plot.h);
+  const x = plot.X(clamp(time, 0, total)); c.fillStyle = "#fff"; c.fillRect(x - 1, 12, 2, plot.h - 14); c.beginPath(); c.arc(x, 13, 5.5, 0, 7); c.fill();
+}
+
+// ---------------------------------------------------------------- what one bat hears
+function pick(id) { picked = id; $("bat").hidden = id === null; $("hint").hidden = id !== null; cue(); dirty = true; }
+let earRun = null;
+function drawBat() {
+  if (picked === null) return;
+  const run = visible().includes(earRun) ? earRun : visible().at(-1), b = run.ids.indexOf(picked); if (b < 0) return;
+  const i = row(run, b, time), c = run.col, level = run.level[i], e = scene.edges, u = run.u[i]/100, v = run.v[i]/100, out = time > run.steps[b] - 1;
+  $("who").textContent = `Bat ${picked}, ${run.name.toLowerCase()}`;
+  const force = x => Math.abs(x) > .95 ? "as hard as it can" : Math.abs(x) > .5 ? "firmly" : "gently";
+  const parts = []; if (Math.abs(u) > .02) parts.push(`turns ${u > 0 ? "left" : "right"} ${force(u)}`); if (Math.abs(v) > .02) parts.push(`${v > 0 ? "climbs" : "dives"} ${force(v)}`);
+  const what = level < (e[0]+e[1])/2 ? "Quiet" : level > (e[2]+e[3])/2 ? "Loud" : "Comfortable", away = run.rule === "none";
+  const why = away ? "away from the louder side" : level < e[1] ? "toward the louder side" : level > e[2] ? "away from the louder side" : "";
+  $("does").textContent = out ? (run.gone[b] ? "It has left the cave." : "The run has ended.") : parts.length ? `${what}: ${parts.join(" and ")}, ${why}.` : `${what}: flies straight on.`;
+  // four ears around the bat
+  const [g, w, h] = sized($("ears")), x = w/2, y = h/2 - 16, most = 1100, col = l => { const q = 1-clamp((l-e[0])/(e[1]-e[0]),0,1), m = clamp((l-e[2])/(e[3]-e[2]),0,1); return `rgb(${[0,1,2].map(k => Math.round(255*(COLOR.calm[k]*(1-q-m)+COLOR.quiet[k]*q+COLOR.loud[k]*m)))})`; };
+  g.font = '500 13px "Sofia Sans", sans-serif'; g.textBaseline = "middle";
+  const bar = (l, dx, dy, name) => { const room = dx ? w/2 - 34 : y - 24, len = clamp(l/most, 0, 1)*room, s = dx ? 24 : 12, t = 13; g.fillStyle = "#ffffff14"; dx ? g.fillRect(dx > 0 ? x+s : x-s-room, y-t/2, room, t) : g.fillRect(x-t/2, dy > 0 ? y+s : y-s-room, t, room);
+    g.fillStyle = l === Math.max(c.left[i], c.right[i]) || !dx ? col(l) : "#b7a793"; if (!dx) g.fillStyle = "#b7a793"; dx ? g.fillRect(dx > 0 ? x+s : x-s-len, y-t/2, len, t) : g.fillRect(x-t/2, dy > 0 ? y+s : y-s-len, t, len);
+    g.fillStyle = "#f3e9da"; g.textAlign = dx ? (dx > 0 ? "right" : "left") : "left"; const label = `${name} ${Math.round(l)}`; dx ? g.fillText(label, dx > 0 ? w : 0, y - 16) : g.fillText(label, x + 14, dy > 0 ? y+s+room*.6 : y-s-room*.6); };
+  bar(c.left[i], -1, 0, "Left"); bar(c.right[i], 1, 0, "Right"); bar(c.above[i], 0, -1, "Above"); bar(c.below[i], 0, 1, "Below");
+  g.save(); g.translate(x, y); g.fillStyle = col(level); g.beginPath(); for (const m of [1, -1]) { wing.forEach((q, k) => g[k ? "lineTo" : "moveTo"](q[1]*m*125, -q[0]*125)); } g.fill(); g.beginPath(); g.ellipse(0, -1, 3.2, 9, 0, 0, 7); g.fill(); g.restore();
+  // loudness scale with the zones
+  const S = l => 4 + (w - 8)*clamp((l - 400)/700, 0, 1), sy = h - 22, grad = g.createLinearGradient(0, 0, w, 0); for (let l = 400; l <= 1100; l += 12) grad.addColorStop(clamp(S(l)/w, 0, 1), col(l));
+  g.fillStyle = grad; g.fillRect(4, sy, w - 8, 6); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(S(level), sy - 1); g.lineTo(S(level)-6, sy-10); g.lineTo(S(level)+6, sy-10); g.fill();
+  g.fillStyle = "#b7a793"; g.textAlign = "left"; g.fillText("quiet", 4, h - 8); g.textAlign = "center"; g.fillText("comfortable", S((e[1]+e[2])/2), h - 8); g.textAlign = "right"; g.fillText("loud", w - 4, h - 8);
+  const s = k => run.share(scene.types.indexOf(k))[i]/255, rows = [["Other bats' calls", s("call")], ["Echoes off bats", s("body")+s("body2")], ["Walls", s("wall")+s("wall2")]];
+  if (scene.shape.open !== "all") rows.push(["Floor and ceiling", s("surface")+s("surface2")]); else rows.push(["Ground", s("surface")+s("surface2")]);
+  $("from").innerHTML = rows.map(([n, q]) => `<span>${n}</span><div><i style="width:${(q*100).toFixed(1)}%"></i></div><em>${Math.round(q*100)}%</em>`).join("");
+}
+
+// ---------------------------------------------------------------- loop and controls
+let clock = 0, slow = 0, shown = "";
+function frame(now) {
+  const dt = Math.min((now - clock)/1000, .1); clock = now;
+  if (playing && runs.length) { time += dt*speed/scene.dt; if (time >= total) { time = total; toggle(false); } dirty = true; }
+  if (shift < 1) { shift = Math.min(1, shift + dt/.9); dirty = true; }
+  if (dirty && runs.length) { dirty = false; draw();
+    if (playing) { slow = mix(slow, dt, .04); if (slow > .04 && ratio > .8) { ratio *= .82; slow = .02; gl.setPixelRatio(ratio); gl.setSize($("stage").clientWidth, $("stage").clientHeight, false); } } }
+  requestAnimationFrame(frame);
+}
+function draw() {
+  panes.forEach(drawPane); drawHead(); drawBat();
+  const text = (time*scene.dt).toFixed(2) + " s"; if (text !== shown) { shown = text; $("clock").innerHTML = `${text}<span>of ${(total*scene.dt).toFixed(1)} s</span>`; $("chart").setAttribute("aria-valuenow", (time*scene.dt).toFixed(1)); $("chart").setAttribute("aria-valuetext", text); }
+}
+function toggle(on = !playing) { if (on && time >= total) time = 0; playing = on; $("icon").setAttribute("d", on ? "M5 3h5v18H5zM14 3h5v18h-5z" : "M6 3l15 9-15 9z"); $("play").setAttribute("aria-label", on ? "Pause" : "Play"); dirty = true; }
+function seek(t) { time = clamp(t, 0, total); dirty = true; }
+function press(group, value) { for (const b of $(group).children) b.setAttribute("aria-pressed", b.dataset.v === String(value)); }
+function choices(group, list, act) { $(group).innerHTML = list.map(([v, n]) => `<button data-v="${v}">${n}</button>`).join(""); $(group).onclick = e => { const b = e.target.closest("button"); if (b) act(b.dataset.v); }; }
+const pace = v => { speed = +v; press("speed", v); cue(); dirty = true; };
+function cue() { $("cue").hidden = speed > .05; $("cue").textContent = picked === null ? "Click a bat to see its call spread at the speed of sound" : `The light ring is the call of bat ${picked}, at the speed of sound`; }
+choices("speed", SPEEDS, pace); press("speed", speed);
+choices("camera", CAMERAS, go);
+$("play").onclick = () => toggle(); $("start").onclick = () => seek(0);
+$("back").onclick = () => { toggle(false); seek(Math.ceil(time - 1e-6) - 1); }; $("next").onclick = () => { toggle(false); seek(Math.floor(time + 1e-6) + 1); };
+$("paths").onclick = () => { paths = !paths; $("paths").setAttribute("aria-pressed", paths); dirty = true; };
+$("close").onclick = () => { if (mode === "ride") go("swarm"); pick(null); };
+const other = d => { const ids = visible().at(-1).ids; pick(ids[(ids.indexOf(picked) + d + ids.length) % ids.length]); }; $("before").onclick = () => other(-1); $("after").onclick = () => other(1);
+const drop = open => { $("scenes").hidden = !open; $("scene").setAttribute("aria-expanded", open); };
+$("scene").onclick = () => drop($("scenes").hidden);
+addEventListener("pointerdown", e => { if (!e.target.closest("#scenes,#scene")) drop(false); });
+{ let on = false; const move = e => { const r = $("chart").getBoundingClientRect(); seek((e.clientX - r.left - plot.L)/(plot.w - plot.L - plot.R)*total); };
+  $("chart").onpointerdown = e => { if (!plot) return; on = true; $("chart").setPointerCapture(e.pointerId); move(e); }; $("chart").onpointermove = e => on && move(e); $("chart").onpointerup = $("chart").onpointercancel = () => on = false; }
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !runs.length) return;
+  const key = e.key; if (key === " " && e.target.closest("button")) return;
+  if (key === " ") toggle(); else if (key === "ArrowLeft") seek(time - (e.shiftKey ? 1 : 12)); else if (key === "ArrowRight") seek(time + (e.shiftKey ? 1 : 12)); else if (key === "Home") seek(0); else if (key === "End") seek(total);
+  else if (key >= "1" && key <= "5") pace(SPEEDS[key-1][0]); else if (key === "Escape") { drop(false); if (mode !== "ride") pick(null); } else return;
+  e.preventDefault();
+});
+{ // mouse and touch on the picture
+  const touch = new Map(), v = $("view"); let far = 0, moved = 0, down = null;
+  const span = () => { const [a, b] = [...touch.values()]; return [Math.hypot(a[0]-b[0], a[1]-b[1]), (a[0]+b[0])/2, (a[1]+b[1])/2]; };
+  const pan = (dx, dy) => { if (mode === "ride") return; const p = panes[0], d = aim(p.run, p.w/p.h, mode).d*Math.tan(.366)*2/p.h, s = Math.sin(orbit.az), c = Math.cos(orbit.az);
+    orbit.pan[0] += (s*dx - c*dy*1.2)*d*(1); orbit.pan[1] += (-c*dx - s*dy*1.2)*d; };
+  const zoom = k => { orbit.zoom = clamp(orbit.zoom*k, .06, 4); dirty = true; };
+  v.onpointerdown = e => { v.setPointerCapture(e.pointerId); touch.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; down = [e.clientX, e.clientY]; if (touch.size === 2) far = span(); };
+  v.onpointermove = e => { const o = touch.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; touch.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
+    if (touch.size === 2) { const n = span(); zoom(far[0]/n[0]); pan(n[1]-far[1], n[2]-far[2]); far = n; }
+    else if (e.buttons & 2 || e.shiftKey) pan(dx, dy);
+    else if (mode === "ride") { orbit.look -= dx*.006; orbit.tilt = clamp(orbit.tilt + dy*.005, -.6, 1.1); }
+    else { orbit.az -= dx*.006; orbit.el = clamp(orbit.el + dy*.005, scene && scene.shape.open === "all" ? -.2 : .02, 1.5); }
+    dirty = true; };
+  v.onpointerup = v.onpointercancel = e => { const one = touch.size === 1; touch.delete(e.pointerId); if (one && moved < 6 && e.type === "pointerup" && e.button === 0) click(e); };
+  v.oncontextmenu = e => e.preventDefault();
+  v.addEventListener("wheel", e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -120, 120)*.0016)); }, {passive: false});
+  const click = e => { const r = v.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, p = panes.find(p => x >= p.x && x < p.x+p.w && y >= p.y && y < p.y+p.h); if (!p) return;
+    setCamera(p.run, p); let best = 30, id = null;
+    for (let b = 0; b < p.run.n; b++) if (time <= p.run.steps[b] - 1) { V.set(...place(p.run, b, time)).project(eye); const d = Math.hypot((V.x+1)/2*p.w - x + p.x, (1-V.y)/2*p.h - y + p.y); if (V.z < 1 && d < best) { best = d; id = p.run.ids[b]; } }
+    if (id !== null) { earRun = p.run; pick(id); } else if (mode !== "ride") pick(null); };
+}
+new ResizeObserver(layout).observe($("stage")); new ResizeObserver(drawChart).observe($("chart"));
+
+// ---------------------------------------------------------------- scenes
+function plan(s) {                                                  // floor plan for the menu
+  if (!s || !s.rings.length) return '<svg viewBox="0 0 100 40"><g>' + Array.from({length: 11}, (_, i) => `<circle cx="${50 + 17*Math.sin(i*2.4)*Math.sqrt(i/11)}" cy="${20 + 15*Math.cos(i*2.4)*Math.sqrt(i/11)}" r="1.5"/>`).join("") + "</g></svg>";
+  const r = s.rings.flat(), x = r.map(q => q[0]), y = r.map(q => -q[1]), a = Math.min(...x), b = Math.min(...y), w = Math.max(...x) - a, h = Math.max(...y) - b;
+  const d = s.rings.map(q => "M" + q.map(p => p[0].toFixed(1) + " " + (-p[1]).toFixed(1)).join("L") + "Z").join("");
+  return `<svg viewBox="${a-1} ${b-1} ${w+2} ${h+2}"><path fill-rule="evenodd" d="${d}"/></svg>`;
+}
+function menu() {
+  $("list").innerHTML = scenes.map((s, i) => `<button data-i="${i}">${plan(s.shape)}<b></b><span></span></button>`).join("");
+  [...$("list").children].forEach((b, i) => { b.querySelector("b").textContent = scenes[i].title; b.querySelector("span").textContent = scenes[i].about; b.setAttribute("aria-current", scenes[i] === current); });
+}
+$("list").onclick = e => { const b = e.target.closest("button"); if (b) { drop(false); choose(scenes[b.dataset.i]); } };
+let current = null, asked = 0;
+const entry = r => { const [title, about] = lead(r.arena), s = r.shape; return {title, about: about || `${s.height} m high, ${r.bats} bats, start ${r.replication}`, shape: s, replay: r}; };
+async function choose(s) {
+  const mine = ++asked, was = playing; toggle(false); $("name").textContent = s.title; $("about").textContent = "Loading this run";
+  try {
+    if (!s.replay) { const a = await fetch(s.file); if (!a.ok) throw new Error(a.status); s.replay = await a.json(); s.shape = s.replay.shape; }
+    if (!s.runs) s.runs = await Promise.all(s.replay.runs.map(r => readRun(r, s.replay)));
+  } catch (e) { $("about").textContent = "This run could not be read. Make the file again with SCRIPT_Soundscape_View.py."; console.error(e); return; }
+  if (mine !== asked) return;
+  for (const r of runs) if (r.lines) r.lines.visible = false;
+  current = s; scene = s.replay; runs = s.runs; total = Math.max(...runs.map(r => r.length)) - 1 + (runs.some(r => r.gone.some(Boolean)) ? 10 : 0); time = 0; earRun = null;
+  $("about").textContent = s.about; $("chart").setAttribute("aria-valuemax", (total*scene.dt).toFixed(1));
+  if (!["both", ...runs.map(r => r.rule)].includes(show) || runs.length < 2) show = "both";
+  choices("show", runs.length > 1 ? [["both", runs.length > 2 ? "All" : "Side by side"], ...runs.map(r => [r.rule, r.name.replace(/( cohesion)$/, "<i>$1</i>")])] : [["both", runs[0].name]], v => { show = v; press("show", v); layout(); }); press("show", show);
+  box = bounds(); mode = lead(scene.arena)[2]; before = null; shift = 1; const wide = box[0][1]-box[0][0] >= (box[1][1]-box[1][0])*.8, open = !!scene.shape.open; Object.assign(orbit, {az: open ? -2.75 : wide ? -1.32 : -2.9, el: open ? .3 : .6, zoom: 1, pan: [0,0,0], look: 0, tilt: 0}); press("camera", mode); pick(null);
+  sky.material.uniforms.open.value = scene.shape.open ? 1 : 0; buildShape(scene.shape); menu(); layout();
+  if (was || !still) toggle(true);
+}
+async function openFiles(files) {
+  let first = null;
+  for (const f of files) try { const data = JSON.parse(await f.text()); for (const r of Array.isArray(data) ? data : [data]) { if (!r.runs || !r.shape) throw new Error("no runs"); const s = entry(r); scenes.unshift(s); first ??= s; } }
+    catch (e) { $("about").textContent = `${f.name} is not a run from SCRIPT_Soundscape_View.py.`; }
+  if (first) { drop(false); choose(first); }
+}
+$("open").onclick = () => $("file").click(); $("file").onchange = e => { openFiles(e.target.files); e.target.value = ""; };
+addEventListener("dragover", e => e.preventDefault()); addEventListener("drop", e => { e.preventDefault(); openFiles(e.dataTransfer.files); });
+window.replay = {seek, toggle, go, pick, draw, get state() { return {time, total, runs, scene, panes, mode}; }};
+(async () => {
+  const inside = $("runs").textContent.trim();
+  if (inside.startsWith("[")) JSON.parse(inside).forEach(r => scenes.push(entry(r)));
+  else { try { for (const r of await (await fetch("runs/index.json")).json()) { const [title, about] = lead(r.arena); scenes.push({title, about, shape: r.shape, file: "runs/" + r.file}); } } catch (e) { console.error(e); } }
+  if (!scenes.length) { $("about").textContent = "No runs yet. Open a file from SCRIPT_Soundscape_View.py."; drop(true); return; }
+  menu(); await choose(scenes[0]); requestAnimationFrame(t => { clock = t; frame(t); });
+})();
+document.fonts?.ready.then(() => drawChart());
+}
+</script>
+</body>
+</html>

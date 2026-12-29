@@ -67,7 +67,7 @@ class CombinedSwarm(VerticalSwarm.VerticalSwarm):
         steering = Cohesion.turn_fraction(level, ild, self.cohesion, self.cohesion_state.get(bat.id),
                                           dt=self.pulse_interval)
         self.cohesion_state[bat.id] = steering.state
-        speed_rot = Holderied.turning_rate(speed) * steering.u
+        speed_rot = Holderied.turning_rate(speed, self.turn_g) * steering.u
         v = vertical_sign * steering.g
 
         log = super().vertical_motion(bat, speed_rot, speed, self.blend(bat, speed_rot, speed, v))
@@ -83,7 +83,7 @@ class CombinedSwarm(VerticalSwarm.VerticalSwarm):
         if v == 0 or abs(v) >= 1:
             return v
         a_h = speed * math.cos(math.radians(bat.gamma)) * abs(math.radians(speed_rot))
-        a_v = math.sqrt(max(self.a_total ** 2 - a_h ** 2, 0.0))
+        a_v = self.vertical_acceleration(a_h)
         max_change = math.degrees(a_v / speed * self.pulse_interval)
         if max_change <= 0:
             return v

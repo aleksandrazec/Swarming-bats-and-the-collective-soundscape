@@ -76,6 +76,11 @@ class CohesionParams:
     adapt_ref: float = 577.0             # level at which the gain equals k_att (baseline median level)
     adapt_max: float = 2.0               # cap on the gain factor when the bat hears very little
 
+    # Memory (SOUNDSCAPE.md): 0 = off. With n > 0 the pull uses the average of the last n calls, the push
+    # still uses the current call only, and the pull grows as the average gets quieter (up to memory_max * k_att)
+    memory: int = 0
+    memory_max: float = 2.0
+
     def __post_init__(self):
         if self.rule not in RULES:
             raise ValueError("rule must be one of %s, got %r" % (RULES, self.rule))
@@ -85,6 +90,10 @@ class CohesionParams:
             raise ValueError("k_att must be in [0, 1], got %r" % self.k_att)
         if self.ild_scale <= 0 or self.adapt_tau <= 0 or self.adapt_ref <= 0 or self.adapt_max <= 0:
             raise ValueError("ild_scale, adapt_tau, adapt_ref and adapt_max must be > 0")
+        if self.memory != int(self.memory) or self.memory < 0 or self.memory_max < 1:
+            raise ValueError("memory must be a whole number of calls (0 = off) and memory_max >= 1")
+        if self.memory and (self.rule != 'fuzzy' or self.adapt or self.guard_full is not None):
+            raise ValueError("memory needs a fuzzy rule without guard and without adapt")
         if self.rule == 'fuzzy':
             ok = self.quiet_full < self.comfort_low <= self.comfort_high < self.loud_full
             if self.guard_full is not None:
@@ -108,6 +117,8 @@ PRESETS = {
     'fuzzy_cohesion': CohesionParams(rule='fuzzy'),
     # same zones, no attraction (quiet = straight on); add guard_full=None for the main-rule control
     'fuzzy_repulsion_only': CohesionParams(rule='fuzzy', k_att=0.0),
+    # MEMORY RULE: pull on the average of the last calls, push on the current call
+    'memory_cohesion': CohesionParams(rule='fuzzy', guard_full=None, memory=5),
     # guarded rule with adaptive attraction; for the main rule use 'fuzzy_cohesion_noguard:adapt=true'
     'fuzzy_cohesion_adaptive': CohesionParams(rule='fuzzy', adapt=True),
 }
@@ -211,6 +222,36 @@ def turn_fraction(level, ild, params, state=None, dt=1 / 25):
                     k_eff, level_avg, new_state)
 
 
+def two_axis_steering(level, ild, relative, params, state=None, dt=1 / 25, threshold=0.1):
+    """Steering for both axes: (Steering, v, new state).
+
+    relative : (lower - upper) / louder of the two halves; > 0 when it is louder below
+    v        : > 0 climb, < 0 dive, as a share of the largest vertical turn
+    Without memory: v = vertical cue * g, u = side * g with the same g (as CombinedSwarm).
+    With memory (params.memory = n):
+        push   w_loud(current level), away from the side that is louder now
+        pull   k_eff * w_quiet(average level of the last n calls), toward the side that is louder now,
+               k_eff = k_att * quiet_full / average, between k_att and memory_max * k_att
+        a push switches the pull off in proportion: pull * (1 - w_loud)
+    Averages are taken over the calls heard so far while there are fewer than n."""
+    def cue(x):
+        return 1.0 if x > threshold else (-1.0 if x < -threshold else 0.0)
+    if not params.memory:
+        steering = turn_fraction(level, ild, params, state, dt=dt)
+        return steering, cue(relative) * steering.g, steering.state
+    heard = ((state or ()) + (float(level),))[-int(params.memory):]
+    level_avg = sum(heard) / len(heard)
+    w_loud = _ramp_up(level, params.comfort_high, params.loud_full)
+    w_quiet = (1.0 - _ramp_up(level_avg, params.quiet_full, params.comfort_low)) * (1.0 - w_loud)
+    k_eff = min(1.0, params.k_att * min(params.memory_max, max(1.0, params.quiet_full / max(level_avg, 1e-9))))
+    side = side_factor(ild, params)
+    g = w_loud - k_eff * w_quiet
+    weights = (0.0, w_quiet, 1.0 - w_quiet - w_loud, w_loud)
+    code = max(range(4), key=lambda i: weights[i])
+    steering = Steering(side * g, *weights, ZONES[code], code, g, side, k_eff, level_avg, heard)
+    return steering, cue(relative) * g, heard
+
+
 def get_params(spec):
     """None -> None (controller off). A preset name, a CohesionParams, or a dict
     {'preset': name, field: value, ...} -> CohesionParams."""
@@ -245,7 +286,7 @@ def parse_overrides(text):
         elif isinstance(default, bool):
             out[key] = value.lower() in ('1', 'true', 'yes', 'on')
         elif isinstance(default, (int, float)) or default is None:
-            out[key] = float(value)
+            out[key] = int(value) if key == 'memory' else float(value)
         else:
             out[key] = value
     return out
@@ -277,6 +318,8 @@ def tag(params):
     parts.append('sg' if params.side == 'sign' else 'ild%s' % _n(params.ild_scale))
     if params.adapt:
         parts.append('ad%sms-r%s' % (_n(round(params.adapt_tau * 1000)), _n(round(params.adapt_ref))))
+    if params.memory:
+        parts.append('m%d%s' % (params.memory, '' if params.memory_max == 2 else 'x' + _n(params.memory_max)))
     return '_'.join(parts)
 
 

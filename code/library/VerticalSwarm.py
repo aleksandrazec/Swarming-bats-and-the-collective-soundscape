@@ -61,6 +61,7 @@ from scipy.spatial import cKDTree
 
 from library import ExtraArenas
 from library import PulseGeneration
+from library import SurfaceEchoes
 from library import Swarm
 from library import Tadarida
 from library.Swarm import half_width, process_pulses
@@ -89,6 +90,12 @@ GAMMA_DOWN_MAX = 40.0
 # distribution). Conservative next to Kloepper's measured per-bat max 2.6-9.2 g.
 A_TOTAL = 30.0
 # Horizontal turning: unchanged, Holderied.turning_rate(speed) = 2 g (original model).
+TURN_G = 2                   # g; that same number, so that it can be varied (the paper's value is 2)
+# Limit of up/down turning (g). None = whatever A_TOTAL leaves after the left/right turn, as in all earlier runs.
+VERTICAL_LIMIT = None
+# Floor and ceiling echoes: 'above' = 36 slices seen from above, as in all earlier runs;
+# 'slices' = sliced in the vertical plane, like the paper's walls (library/SurfaceEchoes.py explains why).
+SURFACE_ECHOES = 'above'
 # Relaxation time constant of gamma towards the preferred angle when there is no
 # vertical cue (s). ASSUMPTION (motivated by Kloepper: bats did not re-adjust pitch
 # echo by echo). 0.25 s = 6 calls.
@@ -229,7 +236,8 @@ class VerticalSwarm(Swarm.Swarm):
                  vertical_threshold=VERTICAL_THRESHOLD, dead_zone=DEAD_ZONE_DEG,
                  surface_radius=SURFACE_RADIUS, surface_spacing=SURFACE_SPACING,
                  route_prior=False, vertical_mode=VERTICAL_MODE,
-                 drop_masked=DROP_MASKED_IN_HALVES, diagnose_modes=False):
+                 drop_masked=DROP_MASKED_IN_HALVES, diagnose_modes=False,
+                 surface_echoes=SURFACE_ECHOES, vertical_limit=VERTICAL_LIMIT, turn_g=TURN_G):
         # Original constructor: identical random draws (start position, z, yaw)
         super().__init__(nr_of_bats, arena, name=name, condition=condition,
                          replication=replication)
@@ -237,6 +245,11 @@ class VerticalSwarm(Swarm.Swarm):
             floor_ceiling_acoustics = vertical
         if vertical_mode not in ('full', 'louder_ear'):
             raise ValueError("vertical_mode must be 'full' or 'louder_ear'")
+        if surface_echoes not in ('above', 'slices'):
+            raise ValueError("surface_echoes must be 'above' or 'slices'")
+        self.surface_echoes = surface_echoes
+        self.vertical_limit = vertical_limit
+        self.turn_g = turn_g
         self.vertical = bool(vertical)
         self.floor_ceiling_acoustics = bool(floor_ceiling_acoustics)
         self.extended = self.vertical or self.floor_ceiling_acoustics
@@ -279,7 +292,7 @@ class VerticalSwarm(Swarm.Swarm):
                               % (self.start_out_of_bounds, self.corridor_height))
 
         self.grid = None
-        if self.floor_ceiling_acoustics:
+        if self.floor_ceiling_acoustics and self.surface_echoes == 'above':
             self.grid = surface_grid(arena, self.surface_spacing, self.corridor_height, self.floor)
 
     # ----------------------------------------------------------------------
@@ -362,7 +375,7 @@ class VerticalSwarm(Swarm.Swarm):
             if current_bat.speed < 1: current_bat.speed = 1
             speed = current_bat.speed
 
-            magnitude = Holderied.turning_rate(speed)
+            magnitude = Holderied.turning_rate(speed, self.turn_g)
             if self.condition == 'random': sign = random.choice([-1, 1])
             speed_rot = magnitude * sign
 
@@ -481,7 +494,8 @@ class VerticalSwarm(Swarm.Swarm):
     # ----------------------------------------------------------------------
     def bounds(self, x, y):
         """(floor, ceiling) z at a horizontal position."""
-        return corridor_bounds(self.floor, self.corridor_height, x, y)
+        low, high = corridor_bounds(self.floor, self.corridor_height, x, y)
+        return low, high if x < self.arena.get('open_beyond', math.inf) else math.inf      # OpenArenas: no ceiling
 
     def closest_point_xy(self, bat_nr, type):
         """Like Swarm.get_closest_point(ignore_z=True) but returns a COPY of the
@@ -583,7 +597,9 @@ class VerticalSwarm(Swarm.Swarm):
 
         parts = [pulses1]
         log = {'n_floor_echoes': 0, 'n_ceiling_echoes': 0, 'n_surface_rows': 0}
-        if self.floor_ceiling_acoustics:
+        if self.floor_ceiling_acoustics and self.surface_echoes == 'slices':
+            self.add_slices(focus_bat, others, index, parts, log)
+        elif self.floor_ceiling_acoustics:
             for name in ('floor', 'ceiling'):
                 points, relative = self.surface_reflectors(focus_bat, name)
                 if len(points) < 2:
@@ -604,6 +620,16 @@ class VerticalSwarm(Swarm.Swarm):
                 pulses1 = pandas.concat(parts, ignore_index=True)
         pulses2 = copy.copy(pulses1)
         return pulses1, pulses2, log
+
+    def add_slices(self, focus_bat, others, index, parts, log):
+        """surface_echoes='slices': appends the echoes of both surfaces to parts and counts them in log."""
+        for name in ('floor', 'ceiling'):
+            tables, log['n_%s_echoes' % name] = SurfaceEchoes.get_pulses(self, focus_bat, others, name)
+            for table in tables:
+                if len(table):
+                    table['focus_bat'] = index
+                    parts.append(table)
+                    log['n_surface_rows'] += len(table)
 
     # ----------------------------------------------------------------------
     # Vertical steering
@@ -684,6 +710,11 @@ class VerticalSwarm(Swarm.Swarm):
         slope = (float(self.floor(x2, y2)) - float(self.floor(bat.x, bat.y))) / SLOPE_LOOKAHEAD
         return float(numpy.clip(math.degrees(math.atan(slope)), -self.gamma_down_max, self.gamma_up_max))
 
+    def vertical_acceleration(self, a_h):
+        """Largest up/down acceleration (m/s^2) next to the left/right one a_h of this step."""
+        a_v = math.sqrt(max(self.a_total ** 2 - a_h ** 2, 0.0))
+        return a_v if self.vertical_limit is None else min(a_v, self.vertical_limit * GRAVITY)
+
     def vertical_motion(self, bat, speed_rot, speed, vertical_sign):
         """Move one step with heading and flight-path angle set explicitly.
 
@@ -696,7 +727,7 @@ class VerticalSwarm(Swarm.Swarm):
         gamma = bat.gamma
         yaw_rate = math.radians(speed_rot)
         a_h = speed * math.cos(math.radians(gamma)) * abs(yaw_rate)
-        a_v = math.sqrt(max(self.a_total ** 2 - a_h ** 2, 0.0))
+        a_v = self.vertical_acceleration(a_h)
         max_change = math.degrees(a_v / speed * dt)
         if vertical_sign != 0:
             new_gamma = gamma + vertical_sign * max_change

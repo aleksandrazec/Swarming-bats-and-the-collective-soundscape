@@ -170,7 +170,9 @@ def add_vertical_columns(self, index, pulses1):
 
     parts = [pulses1]
     log = {'n_floor_echoes': 0, 'n_ceiling_echoes': 0, 'n_surface_rows': 0}
-    if self.floor_ceiling_acoustics:
+    if self.floor_ceiling_acoustics and self.surface_echoes == 'slices':
+        self.add_slices(focus_bat, others, index, parts, log)
+    elif self.floor_ceiling_acoustics:
         for name in ('floor', 'ceiling'):
             points, relative = self.surface_reflectors(focus_bat, name)
             if len(points) < 2:
